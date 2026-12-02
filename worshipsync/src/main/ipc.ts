@@ -1,4 +1,4 @@
-import { BrowserWindow, ipcMain, type IpcMainInvokeEvent } from 'electron'
+import { BrowserWindow, ipcMain, screen, type IpcMainInvokeEvent } from 'electron'
 import { z } from 'zod'
 import { presentationSchema, servicePlanSchema, settingsPatchSchema, songSchema } from '../shared/domain'
 import { reduceOutput } from '../shared/output'
@@ -6,6 +6,7 @@ import type { OutputCommand } from '../shared/output'
 import { WorshipSyncDatabase } from './database/database'
 import { canInvoke, payloadSize, type RendererRole } from './ipcPolicy'
 import { MediaService } from './mediaService'
+import { BibleService } from './bibleService'
 
 const uuidSchema = z.string().uuid()
 const outputCommandSchema = z.discriminatedUnion('type', [
@@ -17,6 +18,8 @@ const outputCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('toggle-clear-text') }),
   z.object({ type: z.literal('toggle-clear-background') }),
   z.object({ type: z.literal('toggle-clear-media') }),
+  z.object({ type: z.literal('toggle-clear-audio') }),
+  z.object({ type: z.literal('toggle-clear-messages') }),
   z.object({ type: z.literal('restore-output') }),
   z.object({ type: z.literal('clear-all') })
 ])
@@ -25,16 +28,22 @@ type Handler = [string, readonly RendererRole[], (event: IpcMainInvokeEvent, ...
 
 export function registerIpc(
   database: WorshipSyncDatabase,
-  openOutput: () => void,
+  openOutput: (displayId?: number) => void,
   closeOutput: () => void,
   getRole: (webContentsId: number) => RendererRole | null,
-  media: MediaService
+  media: MediaService,
+  bible: BibleService
 ): () => void {
   const operatorOnly = ['operator'] as const
   const allWindows = ['operator', 'output'] as const
   const handlers: Handler[] = [
     ['system:health', operatorOnly, () => database.getHealth()],
     ['dashboard:stats', operatorOnly, () => database.getStats()],
+    ['library:install-starter', operatorOnly, () => media.installStarterLibrary()],
+    ['bible:list-translations', operatorOnly, () => database.listBibleTranslations()],
+    ['bible:import-translation', operatorOnly, () => bible.importTranslation()],
+    ['bible:search', operatorOnly, (_event, translationId, query) => database.searchBible(uuidSchema.parse(translationId), z.string().trim().min(2).max(200).parse(query))],
+    ['screens:list', operatorOnly, () => { const primary=screen.getPrimaryDisplay().id; return screen.getAllDisplays().map((display,index)=>({id:display.id,label:`Display ${index+1}`,width:display.bounds.width,height:display.bounds.height,x:display.bounds.x,y:display.bounds.y,primary:display.id===primary})) }],
     ['songs:list', operatorOnly, () => database.listSongs()],
     ['songs:save', operatorOnly, (_event, value) => database.saveSong(songSchema.parse(value))],
     ['songs:remove', operatorOnly, (_event, id) => database.removeSong(uuidSchema.parse(id))],
@@ -65,7 +74,7 @@ export function registerIpc(
       }
       return state
     }],
-    ['output:open-window', operatorOnly, () => openOutput()],
+    ['output:open-window', operatorOnly, (_event, displayId) => openOutput(displayId===undefined?undefined:z.number().int().parse(displayId))],
     ['output:close-window', operatorOnly, () => closeOutput()]
   ]
 

@@ -4,6 +4,7 @@ import { basename, extname, join, parse } from 'node:path'
 import { dialog, type BrowserWindow } from 'electron'
 import type { MediaAsset } from '../shared/domain'
 import { WorshipSyncDatabase } from './database/database'
+import { installStarterLibrary } from './starterLibrary'
 
 const supportedMedia: Record<string, { type: MediaAsset['type']; mimeType: string }> = {
   '.jpg': { type: 'image', mimeType: 'image/jpeg' },
@@ -11,6 +12,7 @@ const supportedMedia: Record<string, { type: MediaAsset['type']; mimeType: strin
   '.png': { type: 'image', mimeType: 'image/png' },
   '.gif': { type: 'image', mimeType: 'image/gif' },
   '.webp': { type: 'image', mimeType: 'image/webp' },
+  '.svg': { type: 'image', mimeType: 'image/svg+xml' },
   '.mp4': { type: 'video', mimeType: 'video/mp4' },
   '.webm': { type: 'video', mimeType: 'video/webm' },
   '.mov': { type: 'video', mimeType: 'video/quicktime' },
@@ -96,5 +98,9 @@ export class MediaService {
   remove(id: string): void {
     const path = this.database.removeMedia(id)
     try { unlinkSync(path) } catch { /* Missing files can still be removed from the library. */ }
+  }
+
+  installStarterLibrary(): ReturnType<typeof installStarterLibrary> {
+    return installStarterLibrary(this.database, this.storageDirectory)
   }
 }

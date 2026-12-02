@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { dirname } from 'node:path'
 import { existsSync, mkdirSync } from 'node:fs'
 import { migrations } from './migrations'
-import type { AppSettings, DashboardStats, MediaAsset, Presentation, ServicePlan, Song } from '../../shared/domain'
+import type { AppSettings, BibleTranslation, BibleVerseResult, DashboardStats, MediaAsset, Presentation, ServicePlan, Song } from '../../shared/domain'
 import { mediaAssetSchema, presentationSchema, servicePlanSchema, settingsPatchSchema, settingsSchema, songSchema } from '../../shared/domain'
 import type { LiveSnapshot } from '../../shared/output'
 import { emptyLiveSnapshot, liveSnapshotSchema } from '../../shared/output'
@@ -69,6 +69,28 @@ export class WorshipSyncDatabase {
     const result = (this.db.prepare('PRAGMA quick_check').get() as Row).quick_check
     if (result !== 'ok') throw new Error(`Database health check failed: ${String(result)}`)
     return { database: 'healthy', checkedAt: new Date().toISOString() }
+  }
+
+  listBibleTranslations(): BibleTranslation[] {
+    return (this.db.prepare("SELECT * FROM bible_translations WHERE install_status='installed' ORDER BY language,name").all() as Row[]).map((row)=>({id:String(row.id),abbreviation:String(row.abbreviation),name:String(row.name),language:String(row.language),edition:String(row.edition),licenseType:String(row.license_type),attribution:String(row.attribution),source:String(row.source),installStatus:'installed'}))
+  }
+
+  installBibleTranslation(input: { id:string; abbreviation:string; name:string; language:string; edition:string; licenseType:string; licenseText:string; source:string; attribution:string; books:Array<{id:string;order:number;name:string;abbreviation:string;chapters:string[][]}> }): BibleTranslation {
+    this.transaction(()=>{
+      this.db.prepare('INSERT INTO bible_translations(id,abbreviation,name,language,edition,canon,license_type,license_text,source,attribution,install_status,installed_at) VALUES(?,?,?,?,?,\'protestant\',?,?,?,?,\'installed\',?)').run(input.id,input.abbreviation,input.name,input.language,input.edition,input.licenseType,input.licenseText,input.source,input.attribution,new Date().toISOString())
+      const insertBook=this.db.prepare('INSERT INTO bible_books(id,translation_id,canon_order,name,abbreviation,chapter_count) VALUES(?,?,?,?,?,?)')
+      const insertVerse=this.db.prepare('INSERT INTO bible_verses(id,book_id,chapter,verse,text) VALUES(?,?,?,?,?)')
+      input.books.forEach((book)=>{insertBook.run(book.id,input.id,book.order,book.name,book.abbreviation,book.chapters.length);book.chapters.forEach((chapter,chapterIndex)=>chapter.forEach((text,verseIndex)=>insertVerse.run(`${book.id}-${chapterIndex+1}-${verseIndex+1}`,book.id,chapterIndex+1,verseIndex+1,text)))})
+    })
+    return this.listBibleTranslations().find((translation)=>translation.id===input.id) as BibleTranslation
+  }
+
+  searchBible(translationId:string,query:string): BibleVerseResult[] {
+    const reference=query.trim().match(/^(.+?)\s+(\d+)(?::(\d+)(?:-(\d+))?)?$/)
+    let rows:Row[]
+    if(reference){const start=Number(reference[3]??1);const end=Number(reference[4]??reference[3]??999);rows=this.db.prepare(`SELECT t.id translation_id,t.abbreviation translation,b.name book,v.chapter,v.verse,v.text FROM bible_verses v JOIN bible_books b ON b.id=v.book_id JOIN bible_translations t ON t.id=b.translation_id WHERE t.id=? AND (b.name=? COLLATE NOCASE OR b.abbreviation=? COLLATE NOCASE) AND v.chapter=? AND v.verse BETWEEN ? AND ? ORDER BY v.verse LIMIT 200`).all(translationId,reference[1],reference[1],Number(reference[2]),start,end) as Row[]}
+    else rows=this.db.prepare(`SELECT t.id translation_id,t.abbreviation translation,b.name book,v.chapter,v.verse,v.text FROM bible_verses v JOIN bible_books b ON b.id=v.book_id JOIN bible_translations t ON t.id=b.translation_id WHERE t.id=? AND v.text LIKE ? COLLATE NOCASE ORDER BY b.canon_order,v.chapter,v.verse LIMIT 200`).all(translationId,`%${query.trim()}%`) as Row[]
+    return rows.map((row)=>({translationId:String(row.translation_id),translation:String(row.translation),book:String(row.book),chapter:Number(row.chapter),verse:Number(row.verse),text:String(row.text)}))
   }
 
   listSongs(): Song[] {

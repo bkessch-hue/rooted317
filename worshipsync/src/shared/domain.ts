@@ -152,6 +152,9 @@ export const mediaAssetSchema = z.object({
   updatedAt: timestamp
 })
 
+export const bibleTranslationSchema = z.object({ id, abbreviation:requiredText.max(30), name:requiredText.max(160), language:requiredText.max(80), edition:z.string().max(120), licenseType:requiredText.max(80), attribution:z.string().max(2000), source:z.string().max(1000), installStatus:z.literal('installed') })
+export const bibleVerseResultSchema = z.object({ translationId:id, translation:z.string().max(30), book:requiredText.max(120), chapter:z.number().int().positive(), verse:z.number().int().positive(), text:requiredText.max(5000) })
+
 export const settingsSchema = z.object({
   organizationName: z.string().trim().max(120).optional(),
   operatorName: z.string().trim().max(120).optional(),
@@ -160,7 +163,7 @@ export const settingsSchema = z.object({
   highContrast: z.boolean().optional(),
   reduceMotion: z.boolean().optional(),
   sidebarCollapsed: z.boolean().optional(),
-  activeWorkspace: z.enum(['production', 'overview', 'dashboard', 'songs', 'presentations', 'designer', 'media', 'services', 'settings']).optional(),
+  activeWorkspace: z.enum(['production', 'overview', 'dashboard', 'presentations', 'designer', 'bible', 'songs', 'themes', 'media', 'motion', 'audio', 'ableton', 'multitracks', 'cues', 'midi', 'stage', 'screens', 'broadcast', 'timers', 'macros', 'automation', 'services', 'church', 'reports', 'remote', 'assistant', 'backup', 'settings']).optional(),
   productionLibraryWidth: z.number().int().min(220).max(480).optional(),
   productionInspectorWidth: z.number().int().min(280).max(520).optional(),
   productionBottomHeight: z.number().int().min(120).max(360).optional(),
@@ -168,7 +171,11 @@ export const settingsSchema = z.object({
   productionView: z.enum(['grid', 'list']).optional(),
   productionThumbnailSize: z.number().int().min(140).max(300).optional(),
   productionSelectedPresentationId: z.string().uuid().optional(),
-  productionDirectLive: z.boolean().optional()
+  productionDirectLive: z.boolean().optional(),
+  productionMonitorLayout: z.enum(['side-by-side', 'stacked', 'program', 'multiview']).optional(),
+  productionBottomTab: z.enum(['service', 'media', 'audio', 'themes', 'transitions', 'ableton']).optional(),
+  moduleNotes: z.record(z.string().max(80), z.string().max(10_000)).optional(),
+  starterLibraryVersion: z.number().int().min(0).max(100).optional()
 }).strict()
 
 export const settingsPatchSchema = settingsSchema.partial()
@@ -179,6 +186,8 @@ export type SlideLayer = z.infer<typeof slideLayerSchema>
 export type Slide = z.infer<typeof slideSchema>
 export type Presentation = z.infer<typeof presentationSchema>
 export type MediaAsset = z.infer<typeof mediaAssetSchema>
+export type BibleTranslation = z.infer<typeof bibleTranslationSchema>
+export type BibleVerseResult = z.infer<typeof bibleVerseResultSchema>
 export type ServiceItem = z.infer<typeof serviceItemSchema>
 export type ServicePlan = z.infer<typeof servicePlanSchema>
 export type AppSettings = z.infer<typeof settingsSchema>
@@ -189,4 +198,22 @@ export interface DashboardStats {
   presentations: number
   servicePlans: number
   upcomingServices: ServicePlan[]
+}
+
+export interface StarterInstallResult {
+  alreadyInstalled: boolean
+  media: number
+  presentations: number
+  songs: number
+  services: number
+}
+
+export interface ConnectedDisplay {
+  id: number
+  label: string
+  width: number
+  height: number
+  x: number
+  y: number
+  primary: boolean
 }

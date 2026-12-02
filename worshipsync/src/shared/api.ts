@@ -1,10 +1,17 @@
-import type { AppSettings, DashboardStats, MediaAsset, Presentation, ServicePlan, Song } from './domain'
+import type { AppSettings, BibleTranslation, BibleVerseResult, ConnectedDisplay, DashboardStats, MediaAsset, Presentation, ServicePlan, Song, StarterInstallResult } from './domain'
 import type { LiveSnapshot, OutputCommand } from './output'
 
 export interface WorshipSyncApi {
   menu: { onCommand(listener: (command: string) => void): () => void }
   system: { health(): Promise<{ database: 'healthy'; checkedAt: string }> }
   dashboard: { stats(): Promise<DashboardStats> }
+  library: { installStarter(): Promise<StarterInstallResult> }
+  bible: {
+    listTranslations(): Promise<BibleTranslation[]>
+    importTranslation(): Promise<BibleTranslation | null>
+    search(translationId: string, query: string): Promise<BibleVerseResult[]>
+  }
+  screens: { list(): Promise<ConnectedDisplay[]> }
   songs: {
     list(): Promise<Song[]>
     save(song: Song): Promise<Song>
@@ -35,7 +42,7 @@ export interface WorshipSyncApi {
   output: {
     getState(): Promise<LiveSnapshot>
     command(command: OutputCommand): Promise<LiveSnapshot>
-    openWindow(): Promise<void>
+    openWindow(displayId?: number): Promise<void>
     closeWindow(): Promise<void>
     onChanged(listener: (state: LiveSnapshot) => void): () => void
   }

@@ -12,6 +12,13 @@ const api: WorshipSyncApi = {
   },
   system: { health: () => ipcRenderer.invoke('system:health') },
   dashboard: { stats: () => ipcRenderer.invoke('dashboard:stats') },
+  library: { installStarter: () => ipcRenderer.invoke('library:install-starter') },
+  bible: {
+    listTranslations: () => ipcRenderer.invoke('bible:list-translations'),
+    importTranslation: () => ipcRenderer.invoke('bible:import-translation'),
+    search: (translationId, query) => ipcRenderer.invoke('bible:search', translationId, query)
+  },
+  screens: { list: () => ipcRenderer.invoke('screens:list') },
   songs: {
     list: () => ipcRenderer.invoke('songs:list'),
     save: (song) => ipcRenderer.invoke('songs:save', song),
@@ -42,7 +49,7 @@ const api: WorshipSyncApi = {
   output: {
     getState: () => ipcRenderer.invoke('output:get-state'),
     command: (command) => ipcRenderer.invoke('output:command', command),
-    openWindow: () => ipcRenderer.invoke('output:open-window'),
+    openWindow: (displayId) => ipcRenderer.invoke('output:open-window', displayId),
     closeWindow: () => ipcRenderer.invoke('output:close-window'),
     onChanged: (listener) => {
       const handler = (_event: Electron.IpcRendererEvent, state: LiveSnapshot): void => listener(state)

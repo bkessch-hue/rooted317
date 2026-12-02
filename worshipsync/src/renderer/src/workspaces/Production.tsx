@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  ArrowLeft, ArrowRight, ChevronDown, ChevronUp, CircleStop, Copy, ExternalLink, Eye,
-  FileStack, Grid3X3, Images, List, ListMusic, Maximize2, Moon, PanelBottomClose,
+  ArrowLeft, ArrowRight, AudioLines, ChevronDown, ChevronUp, CircleStop, Copy, ExternalLink, Eye,
+  FileStack, Grid3X3, Images, KeyboardMusic, List, ListMusic, Maximize2, Moon, PanelBottomClose,
   PanelBottomOpen, Play, Redo2, RotateCcw, Save, Search, Settings as SettingsIcon,
-  Snowflake, SquarePen, Trash2, Type, Undo2, VideoOff
+  MessageSquareOff, MonitorCog, Snowflake, Sparkles, SquarePen, Trash2, Type, Undo2, VideoOff
 } from 'lucide-react'
-import type { AppSettings, Presentation, ServicePlan, Slide, Song } from '../../../shared/domain'
+import type { AppSettings, MediaAsset, Presentation, ServicePlan, Slide, SlideLayer, Song } from '../../../shared/domain'
 import { emptyLiveSnapshot, type LiveSnapshot, type OutputCommand } from '../../../shared/output'
 import { SlideRenderer } from '../SlideRenderer'
 
 type LibraryTab = 'presentations' | 'songs' | 'services' | 'favorites' | 'recent'
+type BottomTab = NonNullable<AppSettings['productionBottomTab']>
+type MonitorLayout = NonNullable<AppSettings['productionMonitorLayout']>
 
 interface ProductionProps {
   settings: AppSettings
@@ -45,6 +47,7 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
   const [presentations, setPresentations] = useState<Presentation[]>([])
   const [songs, setSongs] = useState<Song[]>([])
   const [services, setServices] = useState<ServicePlan[]>([])
+  const [media, setMedia] = useState<MediaAsset[]>([])
   const [selectedPresentationId, setSelectedPresentationId] = useState<string | null>(settings.productionSelectedPresentationId ?? null)
   const [selectedServiceId, setSelectedServiceId] = useState<string | null>(null)
   const [previewSlideId, setPreviewSlideId] = useState<string | null>(null)
@@ -62,6 +65,8 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
   const [future, setFuture] = useState<Presentation[]>([])
   const [autoAdvanceSeconds, setAutoAdvanceSeconds] = useState(0)
   const [directLive, setDirectLive] = useState(settings.productionDirectLive ?? false)
+  const [monitorLayout, setMonitorLayout] = useState<MonitorLayout>(settings.productionMonitorLayout ?? 'side-by-side')
+  const [bottomTab, setBottomTab] = useState<BottomTab>(settings.productionBottomTab ?? 'service')
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; slideId: string } | null>(null)
 
   const selectedPresentation = presentations.find((item) => item.id === selectedPresentationId) ?? null
@@ -78,11 +83,13 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
       window.worshipSync.presentations.list(),
       window.worshipSync.songs.list(),
       window.worshipSync.services.list(),
+      window.worshipSync.media.list(),
       window.worshipSync.output.getState()
-    ]).then(([presentationLibrary, songLibrary, serviceLibrary, outputState]) => {
+    ]).then(([presentationLibrary, songLibrary, serviceLibrary, mediaLibrary, outputState]) => {
       setPresentations(presentationLibrary)
       setSongs(songLibrary)
       setServices(serviceLibrary)
+      setMedia(mediaLibrary)
       applyLive(outputState)
       const selected = presentationLibrary.find((item) => item.id === settings.productionSelectedPresentationId) ?? presentationLibrary[0]
       if (selected) { setSelectedPresentationId(selected.id); setPreviewSlideId(selected.slides[0]?.id ?? null) }
@@ -94,8 +101,9 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
   }, [])
 
   useEffect(() => {
-    if (!autoAdvanceSeconds || !selectedPresentation || !canNavigateLive || live.frozen || live.slideIndex >= selectedPresentation.slides.length - 1) return
-    const timer = window.setTimeout(() => { void sendOutput({ type: 'next', presentation: selectedPresentation }) }, autoAdvanceSeconds * 1000)
+    const delay = live.slide?.autoAdvance && live.slide.durationSeconds ? live.slide.durationSeconds : autoAdvanceSeconds
+    if (!delay || !selectedPresentation || !canNavigateLive || live.frozen || live.slideIndex >= selectedPresentation.slides.length - 1) return
+    const timer = window.setTimeout(() => { void sendOutput({ type: 'next', presentation: selectedPresentation }) }, delay * 1000)
     return () => window.clearTimeout(timer)
   }, [autoAdvanceSeconds, live.revision, selectedPresentationId])
 
@@ -205,6 +213,22 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
     void persistPresentation({ ...selectedPresentation, slides }, selectedPresentation)
   }
 
+  const applyMediaToPreview = (asset: MediaAsset): void => {
+    if (!selectedPresentation || !previewSlide || asset.type === 'audio') return
+    const existingLayers: SlideLayer[] = previewSlide.layers?.length ? previewSlide.layers : previewSlide.body ? [{ id:crypto.randomUUID(), slideId:previewSlide.id, type:'text', name:'Slide text', visible:true, locked:false, x:8, y:12, width:84, height:76, rotation:0, opacity:1, content:previewSlide.body, mediaAssetId:null, fill:'#000000', color:previewSlide.foreground, fontFamily:'Inter', fontSize:72, fontWeight:700, textAlign:'center', lineHeight:1.12, letterSpacing:0, borderRadius:0, position:1 }] : []
+    const background: SlideLayer = { id:crypto.randomUUID(), slideId:previewSlide.id, type:asset.type, name:asset.name, visible:true, locked:false, x:0, y:0, width:100, height:100, rotation:0, opacity:1, content:'', mediaAssetId:asset.id, fill:'#000000', color:'#ffffff', fontFamily:'Inter', fontSize:64, fontWeight:700, textAlign:'center', lineHeight:1, letterSpacing:0, borderRadius:0, position:0 }
+    const layers = [background, ...existingLayers.filter((layer)=>!(layer.position===0&&(layer.type==='image'||layer.type==='video')))].map((layer,position)=>({...layer,position}))
+    const slides=selectedPresentation.slides.map((slide)=>slide.id===previewSlide.id?{...slide,layers}:slide)
+    void persistPresentation({...selectedPresentation,slides},selectedPresentation)
+    report(`${asset.name} applied without removing slide text`)
+  }
+
+  const setPreviewTransition = (transition: Slide['transition']): void => {
+    if(!selectedPresentation||!previewSlide)return
+    const slides=selectedPresentation.slides.map((slide)=>slide.id===previewSlide.id?{...slide,transition,transitionDurationMs:transition==='cut'?0:500}:slide)
+    void persistPresentation({...selectedPresentation,slides},selectedPresentation)
+  }
+
   const beginResize = (panel: 'left' | 'right' | 'bottom', event: React.PointerEvent): void => {
     event.currentTarget.setPointerCapture(event.pointerId)
     let nextValue = panel === 'left' ? leftWidth : panel === 'right' ? rightWidth : bottomHeight
@@ -264,7 +288,7 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
           {libraryTab === 'services' && filteredServices.map((item) => <button key={item.id} className={selectedServiceId === item.id ? 'active' : ''} onClick={() => { setSelectedServiceId(item.id); const linked = item.items.find((serviceItem) => serviceItem.type === 'presentation' && serviceItem.referenceId); const presentation = presentations.find((candidate) => candidate.id === linked?.referenceId); if (presentation) selectPresentation(presentation) }}><FileStack /><span><strong>{item.name}</strong><small>{item.items.length} items</small></span></button>)}
           {libraryTab === 'favorites' && filteredSongs.filter((item) => item.favorite).map((item) => <button key={item.id} onClick={() => onNavigate('songs')}><ListMusic /><span><strong>{item.title}</strong><small>Favorite song</small></span></button>)}
           {libraryTab === 'recent' && recentItems.map((item) => <button key={`${item.kind}-${item.id}`} onClick={item.action}><RotateCcw /><span><strong>{item.label}</strong><small>{item.kind}</small></span></button>)}
-          {((libraryTab === 'presentations' && !filteredPresentations.length) || (libraryTab === 'songs' && !filteredSongs.length) || (libraryTab === 'services' && !filteredServices.length) || (libraryTab === 'favorites' && !filteredSongs.some((item) => item.favorite)) || (libraryTab === 'recent' && !recentItems.length)) && <p className="production-empty">No matching local content.</p>}
+          {((libraryTab === 'presentations' && !filteredPresentations.length) || (libraryTab === 'songs' && !filteredSongs.length) || (libraryTab === 'services' && !filteredServices.length) || (libraryTab === 'favorites' && !filteredSongs.some((item) => item.favorite)) || (libraryTab === 'recent' && !recentItems.length)) && <div className="production-empty"><p>No matching local content.</p><button onClick={()=>onNavigate(libraryTab==='songs'?'songs':libraryTab==='services'?'services':'presentations')}>Create or import content</button></div>}
         </div>
       </aside>
 
@@ -299,7 +323,7 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
               onDoubleClick={takePreviewLive}
               onContextMenu={(event) => { event.preventDefault(); setContextMenu({ x: event.clientX, y: event.clientY, slideId: slide.id }) }}
             >
-              <header><span>{index + 1}</span><b>{slide.title || `Slide ${index + 1}`}</b>{isLive && <em>LIVE</em>}{previewed && !isLive && <em>PREVIEW</em>}</header>
+              <header><span>{index + 1}</span><b>{slide.title || `Slide ${index + 1}`} · {slide.durationSeconds ? `${slide.durationSeconds}s` : 'manual'} · {slide.transition ?? 'cut'}</b>{isLive && <em>LIVE</em>}{previewed && !isLive && <em>PREVIEW</em>}</header>
               <SlideRenderer className="production-slide-image" slide={slide} />
             </article>
           })}
@@ -309,7 +333,8 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
       <div className="production-resizer vertical" onPointerDown={(event) => beginResize('right', event)} />
 
       <aside className="production-output-panel">
-        <div className="production-monitor-grid"><ProductionMonitor label="PREVIEW" slide={previewSlide} /><ProductionMonitor label="PROGRAM" slide={live.slide} live={live} /></div>
+        <div className="monitor-layout-picker"><MonitorCog/><select aria-label="Monitor layout" value={monitorLayout} onChange={(event)=>{const next=event.target.value as MonitorLayout;setMonitorLayout(next);void saveSettings({productionMonitorLayout:next})}}><option value="side-by-side">Preview + Program</option><option value="stacked">Stacked</option><option value="program">Program only</option><option value="multiview">Output multiview</option></select></div>
+        <div className={`production-monitor-grid layout-${monitorLayout}`}>{monitorLayout!=='program'&&<ProductionMonitor label="PREVIEW" slide={previewSlide} />}<ProductionMonitor label="PROGRAM" slide={live.slide} live={live} /></div>
         <div className="production-output-actions">
           <button disabled={!canNavigateLive || live.slideIndex <= 0} onClick={() => selectedPresentation && sendOutput({ type: 'previous', presentation: selectedPresentation })}><ArrowLeft />Previous</button>
           <button className="go-live" disabled={!previewSlide} onClick={takePreviewLive}><Play />GO LIVE</button>
@@ -317,7 +342,10 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
         </div>
         <div className="production-clear-grid">
           <button aria-pressed={live.clearText} className={live.clearText ? 'active' : ''} onClick={() => sendOutput({ type: 'toggle-clear-text' })}><Type />Text</button>
+          <button aria-pressed={live.clearMedia} className={live.clearMedia ? 'active' : ''} onClick={() => sendOutput({ type: 'toggle-clear-media' })}><Images />Media</button>
           <button aria-pressed={live.clearBackground} className={live.clearBackground ? 'active' : ''} onClick={() => sendOutput({ type: 'toggle-clear-background' })}><VideoOff />Background</button>
+          <button aria-pressed={live.clearAudio} className={live.clearAudio ? 'active' : ''} onClick={() => sendOutput({ type: 'toggle-clear-audio' })}><AudioLines />Audio</button>
+          <button aria-pressed={live.clearMessages} className={live.clearMessages ? 'active' : ''} onClick={() => sendOutput({ type: 'toggle-clear-messages' })}><MessageSquareOff />Messages</button>
           <button aria-pressed={live.frozen} className={live.frozen ? 'active' : ''} onClick={() => sendOutput({ type: 'toggle-freeze' })}><Snowflake />Freeze</button>
           <button aria-pressed={live.blackout} className={live.blackout ? 'danger' : ''} onClick={() => sendOutput({ type: 'toggle-blackout' })}><Moon />Blackout</button>
           <button onClick={() => sendOutput({ type: 'restore-output' })}><RotateCcw />Restore</button>
@@ -332,15 +360,19 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
 
       <div className="production-resizer horizontal" onPointerDown={(event) => beginResize('bottom', event)} />
       <section className="production-run-order">
-        <header><div><span>SERVICE PLAYLIST</span><select aria-label="Active service plan" value={selectedService?.id ?? ''} onChange={(event) => setSelectedServiceId(event.target.value)}><option value="">No service selected</option>{services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select></div><button onClick={() => { const next = !bottomCollapsed; setBottomCollapsed(next); void saveSettings({ productionBottomCollapsed: next }) }}>{bottomCollapsed ? <PanelBottomOpen /> : <PanelBottomClose />}{bottomCollapsed ? 'Expand' : 'Collapse'}</button></header>
-        {!bottomCollapsed && <div className="run-order-items">{selectedService?.items.length ? selectedService.items.map((item, index) => {
+        <header><div className="production-dock-tabs">{(['service','media','audio','themes','transitions','ableton'] as BottomTab[]).map((tab)=><button key={tab} className={bottomTab===tab?'active':''} onClick={()=>{setBottomTab(tab);void saveSettings({productionBottomTab:tab})}}>{tab}</button>)}</div><div>{bottomTab==='service'&&<select aria-label="Active service plan" value={selectedService?.id ?? ''} onChange={(event) => setSelectedServiceId(event.target.value)}><option value="">No service selected</option>{services.map((service) => <option key={service.id} value={service.id}>{service.name}</option>)}</select>}<button onClick={() => { const next = !bottomCollapsed; setBottomCollapsed(next); void saveSettings({ productionBottomCollapsed: next }) }}>{bottomCollapsed ? <PanelBottomOpen /> : <PanelBottomClose />}{bottomCollapsed ? 'Expand' : 'Collapse'}</button></div></header>
+        {!bottomCollapsed&&bottomTab==='service'&&<div className="run-order-items">{selectedService?.items.length ? selectedService.items.map((item, index) => {
           const linkedPresentation = item.type === 'presentation' ? presentations.find((presentation) => presentation.id === item.referenceId) : null
           const linkedSong = item.type === 'song' && item.referenceId
           const content = <><span>{String(index + 1).padStart(2, '0')}</span><strong>{item.title}</strong><small>{item.type} · {Math.round(item.durationSeconds / 60)} min</small></>
           if (linkedPresentation) return <button key={item.id} onClick={() => selectPresentation(linkedPresentation)}>{content}</button>
           if (linkedSong) return <button key={item.id} onClick={() => onNavigate('songs')}>{content}</button>
           return <div key={item.id}>{content}</div>
-        }) : <p className="production-empty">No service items are scheduled.</p>}</div>}
+        }) : <div className="production-empty"><p>No service items are scheduled.</p><button onClick={()=>onNavigate('services')}>Build a service</button></div>}</div>}
+        {!bottomCollapsed&&(bottomTab==='media'||bottomTab==='audio')&&<div className="production-media-bin">{media.filter((asset)=>bottomTab==='audio'?asset.type==='audio':asset.type!=='audio').map((asset)=><button key={asset.id} disabled={asset.status!=='available'} onClick={()=>asset.type==='audio'?onNavigate('audio'):applyMediaToPreview(asset)} title={asset.type==='audio'?'Open audio controls':`Apply ${asset.name} to preview slide`}><span>{asset.type==='image'?<img src={`worshipsync-media://asset/${asset.id}`} alt=""/>:asset.type==='video'?<VideoOff/>:<AudioLines/>}</span><strong>{asset.name}</strong><small>{asset.type}</small></button>)}{!media.some((asset)=>bottomTab==='audio'?asset.type==='audio':asset.type!=='audio')&&<div className="production-empty"><p>No {bottomTab} assets imported.</p><button onClick={()=>onNavigate('media')}>Import media</button></div>}</div>}
+        {!bottomCollapsed&&bottomTab==='themes'&&<div className="production-dock-actions"><Sparkles/><div><strong>Editable themes and templates</strong><small>Apply and edit layered looks in the designer.</small></div><button onClick={()=>onNavigate('themes')}>Open library</button></div>}
+        {!bottomCollapsed&&bottomTab==='transitions'&&<div className="production-transition-bin">{(['cut','fade','crossfade','dissolve','slide','push','wipe','zoom'] as const).map((transition)=><button key={transition} className={previewSlide?.transition===transition?'active':''} onClick={()=>setPreviewTransition(transition)}>{transition}</button>)}</div>}
+        {!bottomCollapsed&&bottomTab==='ableton'&&<div className="production-dock-actions"><KeyboardMusic/><div><strong>Ableton not connected</strong><small>Transport remains disabled until a verified MIDI or Max for Live adapter is installed.</small></div><button onClick={()=>onNavigate('ableton')}>Connection setup</button></div>}
       </section>
     </div>
 

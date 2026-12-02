@@ -1,10 +1,11 @@
-import { app, BrowserWindow, dialog, Menu, net, protocol, session, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, dialog, Menu, net, protocol, screen, session, type MenuItemConstructorOptions } from 'electron'
 import { join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { existsSync } from 'node:fs'
 import { WorshipSyncDatabase } from './database/database'
 import { registerIpc } from './ipc'
 import { MediaService } from './mediaService'
+import { BibleService } from './bibleService'
 
 let operatorWindow: BrowserWindow | null = null
 let outputWindow: BrowserWindow | null = null
@@ -56,7 +57,7 @@ function createOperatorWindow(): BrowserWindow {
   return window
 }
 
-function openOutputWindow(): void {
+function openOutputWindow(displayId?: number): void {
   if (outputWindow && !outputWindow.isDestroyed()) {
     outputWindow.focus()
     return
@@ -74,6 +75,10 @@ function openOutputWindow(): void {
       sandbox: true
     }
   })
+  if (displayId !== undefined) {
+    const display = screen.getAllDisplays().find((candidate) => candidate.id === displayId)
+    if (display) { outputWindow.setBounds(display.bounds); outputWindow.setFullScreen(true) }
+  }
   secureWindow(outputWindow)
   void loadRenderer(outputWindow, '/output').catch((error: unknown) => {
     dialog.showErrorBox('Output window could not load', error instanceof Error ? error.message : String(error))
@@ -116,7 +121,7 @@ function installApplicationMenu(): void {
       { label: 'Blackout', accelerator: 'CmdOrCtrl+Shift+B', click: () => command('production.blackout') },
       { label: 'Restore Output', accelerator: 'CmdOrCtrl+Shift+R', click: () => command('production.restore') }
     ] },
-    { label: 'Bible', submenu: [unavailable] },
+    { label: 'Bible', submenu: [{ label:'Open Bible Workspace', accelerator:'CmdOrCtrl+4', click:()=>command('navigate.bible') }] },
     { label: 'Media', submenu: [{ label: 'Open Media Library', accelerator: 'CmdOrCtrl+6', click: () => command('navigate.media') }] },
     { label: 'Screens', submenu: [{ label: 'Open Audience Output', click: () => openOutputWindow() }, unavailable] },
     { label: 'Music', submenu: [{ label: 'Songs & Lyrics', click: () => command('navigate.songs') }, unavailable] },
@@ -135,6 +140,7 @@ void app.whenReady().then(() => {
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
   database = new WorshipSyncDatabase(join(app.getPath('userData'), 'worshipsync.sqlite3'))
   const media = new MediaService(database, join(app.getPath('userData'), 'media'), () => operatorWindow)
+  const bible = new BibleService(database, () => operatorWindow)
   protocol.handle('worshipsync-media', (request) => {
     const id = new URL(request.url).pathname.split('/').filter(Boolean)[0]
     const path = id ? database?.getMediaPath(id) : null
@@ -145,7 +151,7 @@ void app.whenReady().then(() => {
     if (operatorWindow?.webContents.id === webContentsId) return 'operator'
     if (outputWindow?.webContents.id === webContentsId) return 'output'
     return null
-  }, media)
+  }, media, bible)
   operatorWindow = createOperatorWindow()
   installApplicationMenu()
 

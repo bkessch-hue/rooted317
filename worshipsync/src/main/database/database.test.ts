@@ -5,6 +5,8 @@ import { DatabaseSync } from 'node:sqlite'
 import { afterEach, describe, expect, it } from 'vitest'
 import { WorshipSyncDatabase } from './database'
 import type { Presentation, ServicePlan, Song } from '../../shared/domain'
+import { migrations } from './migrations'
+import { installStarterLibrary } from '../starterLibrary'
 
 const directories: string[] = []
 
@@ -108,5 +110,22 @@ describe('SQLite persistence', () => {
     expect(database.removeMedia(id)).toBe(mediaPath)
     expect(database.listMedia()).toHaveLength(0)
     database.close()
+  })
+
+  it('upgrades an existing version 2 library without losing slide content', () => {
+    const directory=mkdtempSync(join(tmpdir(),'worshipsync-v2-'));directories.push(directory);const path=join(directory,'legacy.sqlite3');const raw=new DatabaseSync(path)
+    raw.exec('CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, name TEXT NOT NULL, applied_at TEXT NOT NULL)')
+    for(const migration of migrations.slice(0,2)){raw.exec(migration.sql);raw.prepare('INSERT INTO schema_migrations(version,name,applied_at) VALUES(?,?,?)').run(migration.version,migration.name,new Date().toISOString())}
+    const presentationId=crypto.randomUUID();const slideId=crypto.randomUUID();const now=new Date().toISOString();raw.prepare('INSERT INTO presentations(id,name,aspect_ratio,width,height,created_at,updated_at) VALUES(?,?,?,?,?,?,?)').run(presentationId,'Legacy Deck','16:9',1920,1080,now,now);raw.prepare('INSERT INTO slides(id,presentation_id,title,body,notes,background,foreground,position) VALUES(?,?,?,?,?,?,?,?)').run(slideId,presentationId,'Legacy','Preserved words','','#111111','#ffffff',0);raw.close()
+    const upgraded=new WorshipSyncDatabase(path);expect(upgraded.listPresentations()[0].slides[0]).toMatchObject({body:'Preserved words',transition:'cut',transitionDurationMs:0,durationSeconds:0,autoAdvance:false});upgraded.close()
+  })
+
+  it('installs and searches only actual imported Bible content', () => {
+    const {database}=createDatabase();const translationId=crypto.randomUUID();const bookId=crypto.randomUUID();database.installBibleTranslation({id:translationId,abbreviation:'TEST',name:'Licensed Test Edition',language:'English',edition:'1',licenseType:'Test fixture',licenseText:'Test-only content',source:'Automated test',attribution:'Fixture',books:[{id:bookId,order:1,name:'Example',abbreviation:'Ex',chapters:[['Verified fixture verse','Another searchable line']]}]})
+    expect(database.searchBible(translationId,'Example 1:1')[0]).toMatchObject({translation:'TEST',book:'Example',text:'Verified fixture verse'});expect(database.searchBible(translationId,'searchable')[0].verse).toBe(2);database.close()
+  })
+
+  it('installs the optional starter library once with editable records', () => {
+    const {database,path}=createDatabase();const first=installStarterLibrary(database,join(path,'..','media'));expect(first).toEqual({alreadyInstalled:false,media:30,presentations:55,songs:3,services:3});expect(database.listMedia()).toHaveLength(30);expect(database.listPresentations()).toHaveLength(55);expect(database.listSongs()).toHaveLength(3);expect(database.listServices()).toHaveLength(3);expect(installStarterLibrary(database,join(path,'..','media')).alreadyInstalled).toBe(true);database.close()
   })
 })

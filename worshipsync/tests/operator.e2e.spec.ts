@@ -27,11 +27,16 @@ test('opens every visible workspace and keeps renderer privileges restricted', a
   expect(await operator.evaluate(() => typeof process)).toBe('undefined')
   await expect(operator.getByRole('button', { name: 'Show' })).toBeVisible()
 
-  for (const workspace of ['Overview', 'Songs & Lyrics', 'Presentations', 'Service Planner', 'Slide Designer', 'Media Library', 'Settings']) {
-    await operator.getByRole('button', { name: new RegExp(`^${workspace}`) }).click()
+  const workspaces = ['Overview', 'Songs & Lyrics', 'Presentations', 'Service Planner', 'Slide Designer', 'Bible', 'Themes & Templates', 'Media Library', 'Motion Backgrounds', 'Audio Library', 'Ableton Live', 'Multitracks', 'Musician Cues', 'MIDI & OSC', 'Stage Display', 'Screen Manager', 'Broadcast', 'Timers', 'Macros', 'Automation', 'Church Management', 'Reports', 'Remote Control', 'AI Assistant', 'Backup & Recovery', 'Settings']
+  for (const workspace of workspaces) {
+    await operator.locator('.sidebar').getByTitle(new RegExp(`^${workspace.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`)).click()
     const heading = workspace === 'Overview' ? 'Production overview' : workspace === 'Service Planner' ? 'Service planner' : workspace
     await expect(operator.getByRole('heading', { level: 1, name: heading })).toBeVisible()
   }
+  await expect(operator.locator('.production-app-toolbar button')).toHaveCount(16)
+  await operator.getByRole('button', { name: 'Install Starter Library' }).click()
+  await expect(operator.getByRole('button', { name: 'Starter Library installed' })).toBeVisible({ timeout: 15_000 })
+  expect(await operator.evaluate(async () => ({ media:(await window.worshipSync.media.list()).length,presentations:(await window.worshipSync.presentations.list()).length,songs:(await window.worshipSync.songs.list()).length,services:(await window.worshipSync.services.list()).length }))).toEqual({media:30,presentations:55,songs:3,services:3})
 })
 
 test('opens an isolated audience output and takes a slide live explicitly', async () => {
@@ -54,7 +59,7 @@ test('opens an isolated audience output and takes a slide live explicitly', asyn
       }]
     })
   })
-  await operator.getByRole('button', { name: /^Production/ }).click()
+  await operator.locator('.production-app-toolbar').getByRole('button', { name: 'Production', exact: true }).click()
   await expect(operator.getByRole('heading', { level: 1, name: 'E2E Production Deck' })).toBeVisible()
   await operator.getByRole('button', { name: 'List slide view' }).click()
   await expect(operator.getByRole('button', { name: 'List slide view' })).toHaveAttribute('aria-pressed', 'true')
@@ -76,8 +81,23 @@ test('opens an isolated audience output and takes a slide live explicitly', asyn
   await expect(output.getByText('E2E Live Slide')).toHaveCount(0)
   await operator.getByRole('button', { name: 'GO LIVE' }).click()
   await expect(output.getByText('E2E Live Slide')).toBeVisible()
-  await operator.getByRole('button', { name: 'Background' }).click()
-  await expect(operator.getByRole('button', { name: 'Background' })).toHaveAttribute('aria-pressed', 'true')
+  await operator.getByRole('button', { name: 'Background', exact: true }).click()
+  await expect(operator.getByRole('button', { name: 'Background', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await operator.getByRole('button', { name: 'Restore' }).click()
-  await expect(operator.getByRole('button', { name: 'Background' })).toHaveAttribute('aria-pressed', 'false')
+  await expect(operator.getByRole('button', { name: 'Background', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  await operator.locator('.production-dock-tabs').getByRole('button', { name: 'media', exact: true }).click()
+  await expect(operator.locator('.production-media-bin > button')).toHaveCount(30)
+  await operator.evaluate(()=>{window.scrollTo(0,0);for(const selector of ['html','body','.app-shell','.app-main','.workspace','.production-library-list','.production-slide-board','.production-output-panel'])document.querySelector(selector)?.scrollTo(0,0)})
+  await operator.screenshot({ path: join(process.cwd(), 'docs/screenshots/stage5-production.png') })
+  await operator.locator('.production-run-order').screenshot({ path: join(process.cwd(), 'docs/screenshots/stage5-media-bin.png') })
+})
+
+test('restores the active workspace and desktop layout settings after restart', async () => {
+  await operator.evaluate(async () => { await window.worshipSync.settings.patch({ activeWorkspace:'screens', sidebarCollapsed:false, productionMonitorLayout:'stacked', productionBottomTab:'media' }) })
+  await application.close()
+  application = await electron.launch({ args:[join(process.cwd(),'out/main/index.js')], env:{...process.env,WORSHIPSYNC_USER_DATA_DIR:userDataDirectory} })
+  operator = await application.firstWindow();await operator.waitForLoadState('domcontentloaded')
+  await expect(operator.getByRole('heading',{level:1,name:'Screen Manager'})).toBeVisible()
+  await expect(operator.locator('.app-shell')).not.toHaveClass(/nav-collapsed/)
+  expect(await operator.evaluate(async()=>{const settings=await window.worshipSync.settings.getAll();return {activeWorkspace:settings.activeWorkspace,monitor:settings.productionMonitorLayout,bottom:settings.productionBottomTab}})).toEqual({activeWorkspace:'screens',monitor:'stacked',bottom:'media'})
 })
