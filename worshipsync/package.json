@@ -28,6 +28,7 @@
     "test:watch": "vitest",
     "test:e2e": "npm run build && playwright test",
     "package:mac": "npm run build && electron-builder --mac",
+    "launch:mac": "npm run package:mac && (osascript -e 'tell application \"WorshipSync\" to quit' || true) && sleep 2 && open \"$PWD/dist/mac/WorshipSync.app\"",
     "package:win": "npm run build && electron-builder --win"
   },
   "dependencies": {
