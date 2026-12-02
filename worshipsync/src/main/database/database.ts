@@ -1,9 +1,9 @@
 import { DatabaseSync } from 'node:sqlite'
 import { dirname } from 'node:path'
-import { mkdirSync } from 'node:fs'
+import { existsSync, mkdirSync } from 'node:fs'
 import { migrations } from './migrations'
-import type { AppSettings, DashboardStats, Presentation, ServicePlan, Song } from '../../shared/domain'
-import { presentationSchema, servicePlanSchema, settingsPatchSchema, settingsSchema, songSchema } from '../../shared/domain'
+import type { AppSettings, DashboardStats, MediaAsset, Presentation, ServicePlan, Song } from '../../shared/domain'
+import { mediaAssetSchema, presentationSchema, servicePlanSchema, settingsPatchSchema, settingsSchema, songSchema } from '../../shared/domain'
 import type { LiveSnapshot } from '../../shared/output'
 import { emptyLiveSnapshot, liveSnapshotSchema } from '../../shared/output'
 
@@ -133,12 +133,16 @@ export class WorshipSyncDatabase {
   listPresentations(): Presentation[] {
     const presentations = this.db.prepare('SELECT * FROM presentations ORDER BY updated_at DESC').all() as Row[]
     const slidesStatement = this.db.prepare('SELECT * FROM slides WHERE presentation_id = ? ORDER BY position')
+    const layersStatement = this.db.prepare('SELECT * FROM presentation_layers WHERE slide_id = ? ORDER BY position')
     return presentations.map((row) => presentationSchema.parse({
       id: row.id, name: row.name, aspectRatio: row.aspect_ratio, width: row.width, height: row.height,
       createdAt: row.created_at, updatedAt: row.updated_at,
       slides: (slidesStatement.all(String(row.id)) as Row[]).map((slide) => ({
         id: slide.id, presentationId: slide.presentation_id, title: slide.title, body: slide.body, notes: slide.notes,
-        background: slide.background, foreground: slide.foreground, position: slide.position
+        background: slide.background, foreground: slide.foreground, position: slide.position,
+        transition: slide.transition_type, transitionDurationMs: slide.transition_duration_ms,
+        durationSeconds: slide.duration_seconds, autoAdvance: Boolean(slide.auto_advance),
+        layers: (layersStatement.all(String(slide.id)) as Row[]).map((layer) => ({ ...JSON.parse(String(layer.properties_json)) as object, id: layer.id, slideId: layer.slide_id, type: layer.layer_type, position: layer.position }))
       }))
     }))
   }
@@ -146,9 +150,13 @@ export class WorshipSyncDatabase {
   private getPresentation(id: string): Presentation | null {
     const row = this.db.prepare('SELECT * FROM presentations WHERE id = ?').get(id) as Row | undefined
     if (!row) return null
+    const layersStatement = this.db.prepare('SELECT * FROM presentation_layers WHERE slide_id = ? ORDER BY position')
     const slides = (this.db.prepare('SELECT * FROM slides WHERE presentation_id = ? ORDER BY position').all(id) as Row[]).map((slide) => ({
       id: slide.id, presentationId: slide.presentation_id, title: slide.title, body: slide.body, notes: slide.notes,
-      background: slide.background, foreground: slide.foreground, position: slide.position
+      background: slide.background, foreground: slide.foreground, position: slide.position,
+      transition: slide.transition_type, transitionDurationMs: slide.transition_duration_ms,
+      durationSeconds: slide.duration_seconds, autoAdvance: Boolean(slide.auto_advance),
+      layers: (layersStatement.all(String(slide.id)) as Row[]).map((layer) => ({ ...JSON.parse(String(layer.properties_json)) as object, id: layer.id, slideId: layer.slide_id, type: layer.layer_type, position: layer.position }))
     }))
     return presentationSchema.parse({ id: row.id, name: row.name, aspectRatio: row.aspect_ratio, width: row.width, height: row.height, createdAt: row.created_at, updatedAt: row.updated_at, slides })
   }
@@ -162,8 +170,12 @@ export class WorshipSyncDatabase {
           height: presentation.height, createdAt: presentation.createdAt, updatedAt: presentation.updatedAt
         })
       this.db.prepare('DELETE FROM slides WHERE presentation_id = ?').run(presentation.id)
-      const insert = this.db.prepare('INSERT INTO slides(id,presentation_id,title,body,notes,background,foreground,position) VALUES(?,?,?,?,?,?,?,?)')
-      presentation.slides.forEach((slide, position) => insert.run(slide.id, presentation.id, slide.title, slide.body, slide.notes, slide.background, slide.foreground, position))
+      const insert = this.db.prepare('INSERT INTO slides(id,presentation_id,title,body,notes,background,foreground,position,transition_type,transition_duration_ms,duration_seconds,auto_advance) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)')
+      const insertLayer = this.db.prepare('INSERT INTO presentation_layers(id,slide_id,layer_type,properties_json,position) VALUES(?,?,?,?,?)')
+      presentation.slides.forEach((slide, position) => {
+        insert.run(slide.id, presentation.id, slide.title, slide.body, slide.notes, slide.background, slide.foreground, position, slide.transition ?? 'cut', slide.transitionDurationMs ?? 0, slide.durationSeconds ?? 0, slide.autoAdvance ? 1 : 0)
+        ;(slide.layers ?? []).forEach((layer, layerPosition) => insertLayer.run(layer.id, slide.id, layer.type, JSON.stringify({ ...layer, id: undefined, slideId: undefined, type: undefined, position: undefined }), layerPosition))
+      })
     })
     return this.getPresentation(presentation.id)!
   }
@@ -174,6 +186,45 @@ export class WorshipSyncDatabase {
       const result = this.db.prepare('DELETE FROM presentations WHERE id = ?').run(id)
       if (result.changes === 0) throw new Error('Presentation not found')
     })
+  }
+
+  listMedia(): MediaAsset[] {
+    return (this.db.prepare('SELECT * FROM media_assets ORDER BY updated_at DESC').all() as Row[]).map((row) => {
+      const metadata = JSON.parse(String(row.metadata_json)) as Record<string, unknown>
+      return mediaAssetSchema.parse({
+        id: row.id, name: row.name, type: row.media_type, fileName: metadata.fileName,
+        mimeType: metadata.mimeType, sizeBytes: metadata.sizeBytes,
+        status: existsSync(String(row.file_path)) ? 'available' : 'missing',
+        createdAt: row.created_at, updatedAt: row.updated_at
+      })
+    })
+  }
+
+  saveMediaAsset(asset: MediaAsset, filePath: string): MediaAsset {
+    const value = mediaAssetSchema.parse(asset)
+    this.db.prepare(`INSERT INTO media_assets(id,name,media_type,file_path,metadata_json,status,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?)
+      ON CONFLICT(id) DO UPDATE SET name=excluded.name,media_type=excluded.media_type,file_path=excluded.file_path,metadata_json=excluded.metadata_json,status=excluded.status,updated_at=excluded.updated_at`)
+      .run(value.id, value.name, value.type, filePath, JSON.stringify({ fileName: value.fileName, mimeType: value.mimeType, sizeBytes: value.sizeBytes }), value.status, value.createdAt, value.updatedAt)
+    return this.listMedia().find((item) => item.id === value.id)!
+  }
+
+  getMediaPath(id: string): string | null {
+    const row = this.db.prepare('SELECT file_path FROM media_assets WHERE id = ?').get(id) as Row | undefined
+    return row ? String(row.file_path) : null
+  }
+
+  renameMedia(id: string, name: string): MediaAsset {
+    if (!name.trim()) throw new Error('Media name is required')
+    const result = this.db.prepare('UPDATE media_assets SET name = ?, updated_at = ? WHERE id = ?').run(name.trim().slice(0, 240), new Date().toISOString(), id)
+    if (result.changes === 0) throw new Error('Media asset not found')
+    return this.listMedia().find((item) => item.id === id)!
+  }
+
+  removeMedia(id: string): string {
+    const path = this.getMediaPath(id)
+    if (!path) throw new Error('Media asset not found')
+    this.db.prepare('DELETE FROM media_assets WHERE id = ?').run(id)
+    return path
   }
 
   listServices(): ServicePlan[] {

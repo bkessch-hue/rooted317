@@ -1,4 +1,4 @@
-import type { AppSettings, DashboardStats, Presentation, ServicePlan, Song } from './domain'
+import type { AppSettings, DashboardStats, MediaAsset, Presentation, ServicePlan, Song } from './domain'
 import type { LiveSnapshot, OutputCommand } from './output'
 
 export interface WorshipSyncApi {
@@ -14,6 +14,14 @@ export interface WorshipSyncApi {
     list(): Promise<Presentation[]>
     save(presentation: Presentation): Promise<Presentation>
     remove(id: string): Promise<void>
+  }
+  media: {
+    list(): Promise<MediaAsset[]>
+    importFiles(): Promise<MediaAsset[]>
+    relink(id: string): Promise<MediaAsset>
+    rename(id: string, name: string): Promise<MediaAsset>
+    remove(id: string): Promise<void>
+    url(id: string): string
   }
   services: {
     list(): Promise<ServicePlan[]>

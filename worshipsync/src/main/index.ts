@@ -1,7 +1,10 @@
-import { app, BrowserWindow, dialog, Menu, session, type MenuItemConstructorOptions } from 'electron'
+import { app, BrowserWindow, dialog, Menu, net, protocol, session, type MenuItemConstructorOptions } from 'electron'
 import { join } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { existsSync } from 'node:fs'
 import { WorshipSyncDatabase } from './database/database'
 import { registerIpc } from './ipc'
+import { MediaService } from './mediaService'
 
 let operatorWindow: BrowserWindow | null = null
 let outputWindow: BrowserWindow | null = null
@@ -9,6 +12,7 @@ let database: WorshipSyncDatabase | null = null
 let unregisterIpc: (() => void) | null = null
 
 if (process.env.WORSHIPSYNC_USER_DATA_DIR) app.setPath('userData', process.env.WORSHIPSYNC_USER_DATA_DIR)
+protocol.registerSchemesAsPrivileged([{ scheme: 'worshipsync-media', privileges: { standard: true, secure: true, supportFetchAPI: true, stream: true } }])
 
 function secureWindow(window: BrowserWindow): void {
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -88,7 +92,7 @@ function installApplicationMenu(): void {
   const template: MenuItemConstructorOptions[] = [
     { label: 'File', submenu: [
       { label: 'Open Production', accelerator: 'CmdOrCtrl+1', click: () => command('navigate.production') },
-      { label: 'Open Service Planner', accelerator: 'CmdOrCtrl+5', click: () => command('navigate.services') },
+      { label: 'Open Service Planner', accelerator: 'CmdOrCtrl+7', click: () => command('navigate.services') },
       { type: 'separator' }, { role: 'close' }
     ] },
     { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
@@ -99,6 +103,7 @@ function installApplicationMenu(): void {
     ] },
     { label: 'Insert', submenu: [
       { label: 'Presentation...', click: () => command('navigate.presentations') },
+      { label: 'Media...', click: () => command('navigate.media') },
       { label: 'Song...', click: () => command('navigate.songs') }
     ] },
     { label: 'Presentation', submenu: [
@@ -112,7 +117,7 @@ function installApplicationMenu(): void {
       { label: 'Restore Output', accelerator: 'CmdOrCtrl+Shift+R', click: () => command('production.restore') }
     ] },
     { label: 'Bible', submenu: [unavailable] },
-    { label: 'Media', submenu: [unavailable] },
+    { label: 'Media', submenu: [{ label: 'Open Media Library', accelerator: 'CmdOrCtrl+6', click: () => command('navigate.media') }] },
     { label: 'Screens', submenu: [{ label: 'Open Audience Output', click: () => openOutputWindow() }, unavailable] },
     { label: 'Music', submenu: [{ label: 'Songs & Lyrics', click: () => command('navigate.songs') }, unavailable] },
     { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }] },
@@ -129,11 +134,18 @@ void app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler(() => false)
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
   database = new WorshipSyncDatabase(join(app.getPath('userData'), 'worshipsync.sqlite3'))
+  const media = new MediaService(database, join(app.getPath('userData'), 'media'), () => operatorWindow)
+  protocol.handle('worshipsync-media', (request) => {
+    const id = new URL(request.url).pathname.split('/').filter(Boolean)[0]
+    const path = id ? database?.getMediaPath(id) : null
+    if (!path || !existsSync(path)) return new Response('Media not found', { status: 404 })
+    return net.fetch(pathToFileURL(path).toString())
+  })
   unregisterIpc = registerIpc(database, openOutputWindow, closeOutputWindow, (webContentsId) => {
     if (operatorWindow?.webContents.id === webContentsId) return 'operator'
     if (outputWindow?.webContents.id === webContentsId) return 'output'
     return null
-  })
+  }, media)
   operatorWindow = createOperatorWindow()
   installApplicationMenu()
 

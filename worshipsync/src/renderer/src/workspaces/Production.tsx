@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
   ArrowLeft, ArrowRight, ChevronDown, ChevronUp, CircleStop, Copy, ExternalLink, Eye,
-  FileStack, Grid3X3, List, ListMusic, Maximize2, Moon, PanelBottomClose,
+  FileStack, Grid3X3, Images, List, ListMusic, Maximize2, Moon, PanelBottomClose,
   PanelBottomOpen, Play, Redo2, RotateCcw, Save, Search, Settings as SettingsIcon,
   Snowflake, SquarePen, Trash2, Type, Undo2, VideoOff
 } from 'lucide-react'
 import type { AppSettings, Presentation, ServicePlan, Slide, Song } from '../../../shared/domain'
 import { emptyLiveSnapshot, type LiveSnapshot, type OutputCommand } from '../../../shared/output'
+import { SlideRenderer } from '../SlideRenderer'
 
 type LibraryTab = 'presentations' | 'songs' | 'services' | 'favorites' | 'recent'
 
@@ -36,9 +37,7 @@ function ProductionMonitor({ label, slide, live, compact = false }: { label: str
   const clearBackground = Boolean(live?.clearBackground || live?.clearMedia)
   return <div className={`production-monitor ${compact ? 'compact' : ''} ${blackout ? 'blackout' : ''}`}>
     <header><span>{label}</span>{live?.frozen && <b>FROZEN</b>}</header>
-    <div className="production-monitor-canvas" style={{ background: blackout || clearBackground ? '#000000' : slide?.background ?? '#05070d', color: slide?.foreground ?? '#ffffff' }}>
-      {slide && !blackout && !clearText ? <p>{slide.body}</p> : <small>{blackout ? 'BLACKOUT' : 'NO CONTENT'}</small>}
-    </div>
+    <SlideRenderer className="production-monitor-canvas" slide={slide} blackout={blackout} clearText={clearText} clearBackground={clearBackground} clearMedia={Boolean(live?.clearMedia)} revision={live?.revision ?? 0} />
   </div>
 }
 
@@ -62,6 +61,7 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
   const [history, setHistory] = useState<Presentation[]>([])
   const [future, setFuture] = useState<Presentation[]>([])
   const [autoAdvanceSeconds, setAutoAdvanceSeconds] = useState(0)
+  const [directLive, setDirectLive] = useState(settings.productionDirectLive ?? false)
   const [contextMenu, setContextMenu] = useState<{ x: number; y: number; slideId: string } | null>(null)
 
   const selectedPresentation = presentations.find((item) => item.id === selectedPresentationId) ?? null
@@ -171,7 +171,13 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
     const index = selectedPresentation.slides.findIndex((slide) => slide.id === slideId)
     const source = selectedPresentation.slides[index]
     if (!source) return
-    const duplicate = { ...source, id: crypto.randomUUID(), title: `${source.title} copy` }
+    const duplicateId = crypto.randomUUID()
+    const duplicate = {
+      ...source,
+      id: duplicateId,
+      title: `${source.title} copy`,
+      layers: source.layers?.map((layer) => ({ ...layer, id: crypto.randomUUID(), slideId: duplicateId }))
+    }
     const slides = [...selectedPresentation.slides]
     slides.splice(index + 1, 0, duplicate)
     setPreviewSlideId(duplicate.id)
@@ -230,8 +236,9 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
     <header className="production-toolbar">
       <div className="production-mode-group">
         <button className="active"><Play />Show</button>
-        <button onClick={() => onNavigate('presentations')}><SquarePen />Edit</button>
+        <button onClick={() => onNavigate('designer')}><SquarePen />Edit</button>
         <button onClick={() => onNavigate('songs')}><ListMusic />Songs</button>
+        <button onClick={() => onNavigate('media')}><Images />Media</button>
         <button onClick={() => onNavigate('services')}><FileStack />Service</button>
       </div>
       <label className="production-search"><Search /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search the production library" /></label>
@@ -271,7 +278,8 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
             <button aria-label="List slide view" aria-pressed={view === 'list'} onClick={() => { setView('list'); void saveSettings({ productionView: 'list' }) }}><List /></button>
             <input aria-label="Slide thumbnail size" type="range" min="140" max="300" value={thumbnailSize} onChange={(event) => setThumbnailSize(Number(event.target.value))} onPointerUp={() => { void saveSettings({ productionThumbnailSize: thumbnailSize }) }} />
             <label>Auto<select aria-label="Automatic slide advancement" value={autoAdvanceSeconds} onChange={(event) => setAutoAdvanceSeconds(Number(event.target.value))}><option value="0">Off</option><option value="5">5 sec</option><option value="10">10 sec</option></select></label>
-            <button title="Edit presentation" disabled={!selectedPresentation} onClick={() => onNavigate('presentations')}><SquarePen /></button>
+            <button className={directLive ? 'direct-live-active' : ''} aria-pressed={directLive} title="Toggle slide click behavior" onClick={() => { const next = !directLive; setDirectLive(next); void saveSettings({ productionDirectLive: next }) }}>{directLive ? 'DIRECT' : 'PREVIEW'}</button>
+            <button title="Edit presentation" disabled={!selectedPresentation} onClick={() => onNavigate('designer')}><SquarePen /></button>
             <button title="Save presentation" disabled={!selectedPresentation} onClick={() => selectedPresentation && persistPresentation(selectedPresentation)}><Save /></button>
           </div>
         </header>
@@ -287,12 +295,12 @@ export function Production({ settings, onSettings, onNavigate, report }: Product
               onDragStart={(event) => event.dataTransfer.setData('text/worshipsync-slide', slide.id)}
               onDragOver={(event) => event.preventDefault()}
               onDrop={(event) => { event.preventDefault(); reorderSlide(event.dataTransfer.getData('text/worshipsync-slide'), slide.id) }}
-              onClick={(event) => { setPreviewSlideId(slide.id); if (event.metaKey || event.ctrlKey) setSelectedSlideIds((ids) => { const next = new Set(ids); if (next.has(slide.id)) next.delete(slide.id); else next.add(slide.id); return next }); else setSelectedSlideIds(new Set([slide.id])) }}
+              onClick={(event) => { setPreviewSlideId(slide.id); if (event.metaKey || event.ctrlKey) setSelectedSlideIds((ids) => { const next = new Set(ids); if (next.has(slide.id)) next.delete(slide.id); else next.add(slide.id); return next }); else setSelectedSlideIds(new Set([slide.id])); if (directLive && !(event.metaKey || event.ctrlKey)) void sendOutput({ type: 'go-live', presentation: selectedPresentation, slideIndex: index }) }}
               onDoubleClick={takePreviewLive}
               onContextMenu={(event) => { event.preventDefault(); setContextMenu({ x: event.clientX, y: event.clientY, slideId: slide.id }) }}
             >
               <header><span>{index + 1}</span><b>{slide.title || `Slide ${index + 1}`}</b>{isLive && <em>LIVE</em>}{previewed && !isLive && <em>PREVIEW</em>}</header>
-              <div className="production-slide-image" style={{ background: slide.background, color: slide.foreground }}><p>{slide.body || 'Empty slide'}</p></div>
+              <SlideRenderer className="production-slide-image" slide={slide} />
             </article>
           })}
         </div>}

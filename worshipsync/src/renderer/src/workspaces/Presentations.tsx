@@ -6,9 +6,10 @@ import { emptyLiveSnapshot, type LiveSnapshot } from '../../../shared/output'
 import { EmptyState, SearchField, WorkspaceHeader } from '../components'
 import { createPresentation } from '../factories'
 import { useAutosave } from '../useAutosave'
+import { SlideRenderer } from '../SlideRenderer'
 
 function SlideCanvas({ slide, label, clearText = false, clearBackground = false, blackout = false }: { slide: Slide | null; label: string; clearText?: boolean; clearBackground?: boolean; blackout?: boolean }): React.JSX.Element {
-  return <div className={`monitor ${blackout ? 'is-blackout' : ''}`}><span className="monitor-label">{label}</span><div className="slide-canvas" style={{ background: blackout || clearBackground ? '#000000' : slide?.background ?? '#05070d', color: slide?.foreground ?? '#ffffff' }}>{slide && !clearText && !blackout ? <div><small>{slide.title}</small><p>{slide.body}</p></div> : <span className="no-signal">{blackout ? 'BLACKOUT' : 'NO CONTENT'}</span>}</div></div>
+  return <div className={`monitor ${blackout ? 'is-blackout' : ''}`}><span className="monitor-label">{label}</span><SlideRenderer className="slide-canvas" slide={slide} clearText={clearText} clearBackground={clearBackground} blackout={blackout} /></div>
 }
 
 export function Presentations({ report, autosaveInterval }: { report: (message: string, error?: boolean) => void; autosaveInterval: number }): React.JSX.Element {
@@ -58,7 +59,14 @@ export function Presentations({ report, autosaveInterval }: { report: (message: 
   }
   const duplicateSlide = (): void => {
     if (!draft || !selectedSlide) return
-    const copy = { ...selectedSlide, id: crypto.randomUUID(), title: `${selectedSlide.title} copy`, position: selectedIndex + 1 }
+    const copyId = crypto.randomUUID()
+    const copy = {
+      ...selectedSlide,
+      id: copyId,
+      title: `${selectedSlide.title} copy`,
+      position: selectedIndex + 1,
+      layers: selectedSlide.layers?.map((layer) => ({ ...layer, id: crypto.randomUUID(), slideId: copyId }))
+    }
     const slides = [...draft.slides]; slides.splice(selectedIndex + 1, 0, copy); setDraft({ ...draft, slides }); setSelectedIndex(selectedIndex + 1)
   }
   const deletePresentation = async (): Promise<void> => {

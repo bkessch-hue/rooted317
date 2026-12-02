@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Activity, ChevronLeft, ChevronRight, CircleGauge, FileStack, LayoutDashboard, ListMusic, MonitorUp, Presentation, Settings as SettingsIcon } from 'lucide-react'
+import { Activity, ChevronLeft, ChevronRight, CircleGauge, FileStack, Images, LayoutDashboard, ListMusic, MonitorUp, PenTool, Presentation, Settings as SettingsIcon } from 'lucide-react'
 import type { AppSettings } from '../../shared/domain'
 import { Dashboard } from './workspaces/Dashboard'
 import { Presentations } from './workspaces/Presentations'
@@ -7,13 +7,17 @@ import { Services } from './workspaces/Services'
 import { Settings } from './workspaces/Settings'
 import { Songs } from './workspaces/Songs'
 import { Production } from './workspaces/Production'
+import { SlideDesigner } from './workspaces/SlideDesigner'
+import { MediaLibrary } from './workspaces/MediaLibrary'
 
 const navigation = [
   { id: 'production', label: 'Production', icon: MonitorUp, shortcut: '1' },
   { id: 'overview', label: 'Overview', icon: LayoutDashboard, shortcut: '2' },
   { id: 'songs', label: 'Songs & Lyrics', icon: ListMusic, shortcut: '3' },
   { id: 'presentations', label: 'Presentations', icon: Presentation, shortcut: '4' },
-  { id: 'services', label: 'Service Planner', icon: FileStack, shortcut: '5' },
+  { id: 'designer', label: 'Slide Designer', icon: PenTool, shortcut: '5' },
+  { id: 'media', label: 'Media Library', icon: Images, shortcut: '6' },
+  { id: 'services', label: 'Service Planner', icon: FileStack, shortcut: '7' },
   { id: 'settings', label: 'Settings', icon: SettingsIcon, shortcut: ',' }
 ]
 
@@ -78,6 +82,8 @@ export function App(): React.JSX.Element {
         {page === 'overview' && <Dashboard onNavigate={navigate} report={report} />}
         {page === 'songs' && <Songs report={report} autosaveInterval={autosaveInterval} />}
         {page === 'presentations' && <Presentations report={report} autosaveInterval={autosaveInterval} />}
+        {page === 'designer' && <SlideDesigner report={report} />}
+        {page === 'media' && <MediaLibrary report={report} />}
         {page === 'services' && <Services report={report} autosaveInterval={autosaveInterval} />}
         {page === 'settings' && <Settings settings={settings} onSaved={setSettings} report={report} />}
       </main>

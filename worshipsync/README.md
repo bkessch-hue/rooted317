@@ -4,7 +4,7 @@ WorshipSync is a cross-platform Electron application for church presentation and
 
 ## Current milestone
 
-Milestone 1 implements the secure desktop shell, SQLite persistence, songs, service planning, settings, and an independent preview/live presentation workflow. See `docs/IMPLEMENTATION_STATUS.md` for the exact completion and verification state. Modules not listed in the application navigation are not yet represented as complete.
+The current milestone implements the secure desktop shell, SQLite persistence, songs, service planning, layered slide design, a local media library, and independent preview/live presentation workflows. See `docs/PRODUCTION_UPGRADE_STATUS.md` and `docs/IMPLEMENTATION_STATUS.md` for the exact completion, verification, and external-integration state. Modules not listed in the application navigation are not represented as complete.
 
 ## Development
 
@@ -21,6 +21,7 @@ npm run dev
 npm run typecheck
 npm test
 npm run build
+npm run test:e2e
 ```
 
 Unsigned local packages can be produced with `npm run package:mac` or `npm run package:win`. Public distribution requires Apple Developer ID/notarization credentials and a Windows code-signing certificate; neither is stored in this repository.

@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -31,9 +31,14 @@ describe('SQLite persistence', () => {
       sections: [{ id: sectionId, songId, type: 'verse', label: 'Verse 1', lyrics: 'Test lyric', position: 0 }], arrangement: [sectionId]
     }
     const presentationId = crypto.randomUUID()
+    const slideId = crypto.randomUUID()
     const presentation: Presentation = {
       id: presentationId, name: 'Welcome', aspectRatio: '16:9', width: 1920, height: 1080, createdAt: now, updatedAt: now,
-      slides: [{ id: crypto.randomUUID(), presentationId, title: 'Welcome', body: 'Welcome home', notes: '', background: '#121a31', foreground: '#ffffff', position: 0 }]
+      slides: [{
+        id: slideId, presentationId, title: 'Welcome', body: 'Welcome home', notes: '', background: '#121a31', foreground: '#ffffff', position: 0,
+        transition: 'fade', transitionDurationMs: 500, durationSeconds: 8, autoAdvance: true,
+        layers: [{ id: crypto.randomUUID(), slideId, type: 'text', name: 'Title', visible: true, locked: false, x: 20, y: 25, width: 60, height: 20, rotation: 0, opacity: 1, content: 'Layer text', mediaAssetId: null, fill: '#000000', color: '#ffffff', fontFamily: 'Inter', fontSize: 64, fontWeight: 700, textAlign: 'center', lineHeight: 1.1, letterSpacing: 0, borderRadius: 0, position: 0 }]
+      }]
     }
     const serviceId = crypto.randomUUID()
     const service: ServicePlan = {
@@ -51,6 +56,8 @@ describe('SQLite persistence', () => {
     const reopened = new WorshipSyncDatabase(path)
     expect(reopened.listSongs()[0].arrangement).toEqual([sectionId])
     expect(reopened.listPresentations()[0].slides[0].body).toBe('Welcome home')
+    expect(reopened.listPresentations()[0].slides[0]).toMatchObject({ transition: 'fade', transitionDurationMs: 500, durationSeconds: 8, autoAdvance: true })
+    expect(reopened.listPresentations()[0].slides[0].layers?.[0].content).toBe('Layer text')
     expect(reopened.listServices()[0].items[0].referenceId).toBe(songId)
     expect(reopened.getSettings()).toMatchObject({ theme: 'dark', autosaveInterval: 30 })
     reopened.close()
@@ -86,6 +93,20 @@ describe('SQLite persistence', () => {
     database.removeSong(songId)
     expect(database.listServices()[0].items[0].referenceId).toBeNull()
     expect(database.getHealth().database).toBe('healthy')
+    database.close()
+  })
+
+  it('indexes, renames, and removes real local media records', () => {
+    const { database, path } = createDatabase()
+    const mediaPath = join(path, '..', 'asset.png')
+    writeFileSync(mediaPath, 'image-bytes')
+    const now = new Date().toISOString()
+    const id = crypto.randomUUID()
+    database.saveMediaAsset({ id, name: 'Original', type: 'image', fileName: 'asset.png', mimeType: 'image/png', sizeBytes: 11, status: 'available', createdAt: now, updatedAt: now }, mediaPath)
+    expect(database.listMedia()[0]).toMatchObject({ id, status: 'available', type: 'image' })
+    expect(database.renameMedia(id, 'Renamed').name).toBe('Renamed')
+    expect(database.removeMedia(id)).toBe(mediaPath)
+    expect(database.listMedia()).toHaveLength(0)
     database.close()
   })
 })

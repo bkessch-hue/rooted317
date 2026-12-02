@@ -22,6 +22,14 @@ const api: WorshipSyncApi = {
     save: (presentation) => ipcRenderer.invoke('presentations:save', presentation),
     remove: (id) => ipcRenderer.invoke('presentations:remove', id)
   },
+  media: {
+    list: () => ipcRenderer.invoke('media:list'),
+    importFiles: () => ipcRenderer.invoke('media:import'),
+    relink: (id) => ipcRenderer.invoke('media:relink', id),
+    rename: (id, name) => ipcRenderer.invoke('media:rename', id, name),
+    remove: (id) => ipcRenderer.invoke('media:remove', id),
+    url: (id) => `worshipsync-media://asset/${id}`
+  },
   services: {
     list: () => ipcRenderer.invoke('services:list'),
     save: (plan) => ipcRenderer.invoke('services:save', plan),

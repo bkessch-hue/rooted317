@@ -69,4 +69,15 @@ export const migrations: Migration[] = [{
     CREATE INDEX IF NOT EXISTS service_plans_scheduled_idx ON service_plans(scheduled_at);
     CREATE INDEX IF NOT EXISTS service_items_reference_idx ON service_items(item_type, reference_id);
   `
+}, {
+  version: 3,
+  name: 'slide_timing_and_transitions',
+  sql: `
+    ALTER TABLE slides ADD COLUMN transition_type TEXT NOT NULL DEFAULT 'cut';
+    ALTER TABLE slides ADD COLUMN transition_duration_ms INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE slides ADD COLUMN duration_seconds REAL NOT NULL DEFAULT 0;
+    ALTER TABLE slides ADD COLUMN auto_advance INTEGER NOT NULL DEFAULT 0;
+    CREATE INDEX IF NOT EXISTS presentation_layers_slide_idx ON presentation_layers(slide_id, position);
+    CREATE INDEX IF NOT EXISTS media_assets_type_idx ON media_assets(media_type, updated_at DESC);
+  `
 }]

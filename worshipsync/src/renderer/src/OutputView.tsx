@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { emptyLiveSnapshot, type LiveSnapshot } from '../../shared/output'
+import { SlideRenderer } from './SlideRenderer'
 
 export function OutputView(): React.JSX.Element {
   const [state, setState] = useState<LiveSnapshot>(emptyLiveSnapshot())
@@ -14,15 +15,5 @@ export function OutputView(): React.JSX.Element {
     return unsubscribe
   }, [])
 
-  if (state.blackout || !state.slide) return <main className="output-screen output-black" aria-label="Black output" />
-
-  return (
-    <main className="output-screen" style={{ background: state.clearBackground || state.clearMedia ? '#000000' : state.slide.background, color: state.slide.foreground }}>
-      {!state.clearText && (
-        <div className="output-content">
-          <h1>{state.slide.body}</h1>
-        </div>
-      )}
-    </main>
-  )
+  return <main className="output-screen"><SlideRenderer className="output-renderer" slide={state.slide} clearText={state.clearText} clearBackground={state.clearBackground} clearMedia={state.clearMedia} blackout={state.blackout} revision={state.revision} /></main>
 }

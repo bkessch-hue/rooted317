@@ -5,6 +5,7 @@ import { reduceOutput } from '../shared/output'
 import type { OutputCommand } from '../shared/output'
 import { WorshipSyncDatabase } from './database/database'
 import { canInvoke, payloadSize, type RendererRole } from './ipcPolicy'
+import { MediaService } from './mediaService'
 
 const uuidSchema = z.string().uuid()
 const outputCommandSchema = z.discriminatedUnion('type', [
@@ -26,7 +27,8 @@ export function registerIpc(
   database: WorshipSyncDatabase,
   openOutput: () => void,
   closeOutput: () => void,
-  getRole: (webContentsId: number) => RendererRole | null
+  getRole: (webContentsId: number) => RendererRole | null,
+  media: MediaService
 ): () => void {
   const operatorOnly = ['operator'] as const
   const allWindows = ['operator', 'output'] as const
@@ -39,6 +41,11 @@ export function registerIpc(
     ['presentations:list', operatorOnly, () => database.listPresentations()],
     ['presentations:save', operatorOnly, (_event, value) => database.savePresentation(presentationSchema.parse(value))],
     ['presentations:remove', operatorOnly, (_event, id) => database.removePresentation(uuidSchema.parse(id))],
+    ['media:list', operatorOnly, () => database.listMedia()],
+    ['media:import', operatorOnly, () => media.importFiles()],
+    ['media:relink', operatorOnly, (_event, id) => media.relink(uuidSchema.parse(id))],
+    ['media:rename', operatorOnly, (_event, id, name) => database.renameMedia(uuidSchema.parse(id), z.string().trim().min(1).max(240).parse(name))],
+    ['media:remove', operatorOnly, (_event, id) => media.remove(uuidSchema.parse(id))],
     ['services:list', operatorOnly, () => database.listServices()],
     ['services:save', operatorOnly, (_event, value) => database.saveService(servicePlanSchema.parse(value))],
     ['services:remove', operatorOnly, (_event, id) => database.removeService(uuidSchema.parse(id))],

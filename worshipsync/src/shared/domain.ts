@@ -44,6 +44,36 @@ export const songSchema = z.object({
   if (lyricCharacters > 2_000_000) context.addIssue({ code: 'custom', path: ['sections'], message: 'Song lyrics exceed the 2 MB aggregate limit' })
 })
 
+export const transitionTypes = ['cut', 'fade', 'crossfade', 'dissolve', 'slide', 'push', 'wipe', 'zoom'] as const
+export const slideLayerTypes = ['text', 'shape', 'image', 'video'] as const
+
+export const slideLayerSchema = z.object({
+  id,
+  slideId: id,
+  type: z.enum(slideLayerTypes),
+  name: requiredText.max(120),
+  visible: z.boolean(),
+  locked: z.boolean(),
+  x: z.number().min(0).max(100),
+  y: z.number().min(0).max(100),
+  width: z.number().min(1).max(100),
+  height: z.number().min(1).max(100),
+  rotation: z.number().min(-360).max(360),
+  opacity: z.number().min(0).max(1),
+  content: z.string().max(50_000),
+  mediaAssetId: id.nullable(),
+  fill: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  fontFamily: z.string().trim().min(1).max(120),
+  fontSize: z.number().min(6).max(500),
+  fontWeight: z.number().int().min(100).max(900),
+  textAlign: z.enum(['left', 'center', 'right']),
+  lineHeight: z.number().min(0.5).max(4),
+  letterSpacing: z.number().min(-20).max(100),
+  borderRadius: z.number().min(0).max(100),
+  position: z.number().int().nonnegative()
+})
+
 export const slideSchema = z.object({
   id,
   presentationId: id,
@@ -52,7 +82,16 @@ export const slideSchema = z.object({
   notes: z.string().max(20_000),
   background: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   foreground: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-  position: z.number().int().nonnegative()
+  position: z.number().int().nonnegative(),
+  transition: z.enum(transitionTypes).optional(),
+  transitionDurationMs: z.number().int().min(0).max(10_000).optional(),
+  durationSeconds: z.number().min(0).max(86_400).optional(),
+  autoAdvance: z.boolean().optional(),
+  layers: z.array(slideLayerSchema).max(500).optional()
+}).superRefine((slide, context) => {
+  slide.layers?.forEach((layer, index) => {
+    if (layer.slideId !== slide.id) context.addIssue({ code: 'custom', path: ['layers', index, 'slideId'], message: 'Layer does not belong to this slide' })
+  })
 })
 
 export const presentationSchema = z.object({
@@ -101,6 +140,18 @@ export const servicePlanSchema = z.object({
   if (noteCharacters > 2_000_000) context.addIssue({ code: 'custom', path: ['items'], message: 'Service notes exceed the 2 MB aggregate limit' })
 })
 
+export const mediaAssetSchema = z.object({
+  id,
+  name: requiredText.max(240),
+  type: z.enum(['image', 'video', 'audio']),
+  fileName: requiredText.max(500),
+  mimeType: z.string().trim().min(1).max(120),
+  sizeBytes: z.number().int().nonnegative(),
+  status: z.enum(['available', 'missing', 'unsupported']),
+  createdAt: timestamp,
+  updatedAt: timestamp
+})
+
 export const settingsSchema = z.object({
   organizationName: z.string().trim().max(120).optional(),
   operatorName: z.string().trim().max(120).optional(),
@@ -109,22 +160,25 @@ export const settingsSchema = z.object({
   highContrast: z.boolean().optional(),
   reduceMotion: z.boolean().optional(),
   sidebarCollapsed: z.boolean().optional(),
-  activeWorkspace: z.enum(['production', 'overview', 'dashboard', 'songs', 'presentations', 'services', 'settings']).optional(),
+  activeWorkspace: z.enum(['production', 'overview', 'dashboard', 'songs', 'presentations', 'designer', 'media', 'services', 'settings']).optional(),
   productionLibraryWidth: z.number().int().min(220).max(480).optional(),
   productionInspectorWidth: z.number().int().min(280).max(520).optional(),
   productionBottomHeight: z.number().int().min(120).max(360).optional(),
   productionBottomCollapsed: z.boolean().optional(),
   productionView: z.enum(['grid', 'list']).optional(),
   productionThumbnailSize: z.number().int().min(140).max(300).optional(),
-  productionSelectedPresentationId: z.string().uuid().optional()
+  productionSelectedPresentationId: z.string().uuid().optional(),
+  productionDirectLive: z.boolean().optional()
 }).strict()
 
 export const settingsPatchSchema = settingsSchema.partial()
 
 export type SongSection = z.infer<typeof songSectionSchema>
 export type Song = z.infer<typeof songSchema>
+export type SlideLayer = z.infer<typeof slideLayerSchema>
 export type Slide = z.infer<typeof slideSchema>
 export type Presentation = z.infer<typeof presentationSchema>
+export type MediaAsset = z.infer<typeof mediaAssetSchema>
 export type ServiceItem = z.infer<typeof serviceItemSchema>
 export type ServicePlan = z.infer<typeof servicePlanSchema>
 export type AppSettings = z.infer<typeof settingsSchema>
