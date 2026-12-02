@@ -1,0 +1,40 @@
+import { contextBridge, ipcRenderer } from 'electron'
+import type { WorshipSyncApi } from '../shared/api'
+import type { LiveSnapshot } from '../shared/output'
+
+const api: WorshipSyncApi = {
+  system: { health: () => ipcRenderer.invoke('system:health') },
+  dashboard: { stats: () => ipcRenderer.invoke('dashboard:stats') },
+  songs: {
+    list: () => ipcRenderer.invoke('songs:list'),
+    save: (song) => ipcRenderer.invoke('songs:save', song),
+    remove: (id) => ipcRenderer.invoke('songs:remove', id)
+  },
+  presentations: {
+    list: () => ipcRenderer.invoke('presentations:list'),
+    save: (presentation) => ipcRenderer.invoke('presentations:save', presentation),
+    remove: (id) => ipcRenderer.invoke('presentations:remove', id)
+  },
+  services: {
+    list: () => ipcRenderer.invoke('services:list'),
+    save: (plan) => ipcRenderer.invoke('services:save', plan),
+    remove: (id) => ipcRenderer.invoke('services:remove', id)
+  },
+  settings: {
+    getAll: () => ipcRenderer.invoke('settings:get-all'),
+    patch: (values) => ipcRenderer.invoke('settings:patch', values)
+  },
+  output: {
+    getState: () => ipcRenderer.invoke('output:get-state'),
+    command: (command) => ipcRenderer.invoke('output:command', command),
+    openWindow: () => ipcRenderer.invoke('output:open-window'),
+    closeWindow: () => ipcRenderer.invoke('output:close-window'),
+    onChanged: (listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, state: LiveSnapshot): void => listener(state)
+      ipcRenderer.on('output:changed', handler)
+      return () => ipcRenderer.removeListener('output:changed', handler)
+    }
+  }
+}
+
+contextBridge.exposeInMainWorld('worshipSync', api)

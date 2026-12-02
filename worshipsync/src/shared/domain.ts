@@ -1,0 +1,131 @@
+import { z } from 'zod'
+
+const id = z.string().uuid()
+const requiredText = z.string().trim().min(1).max(500)
+const timestamp = z.string().datetime()
+
+export const songSectionTypes = [
+  'verse', 'chorus', 'bridge', 'pre-chorus', 'refrain', 'vamp', 'intro', 'ending', 'custom'
+] as const
+
+export const songSectionSchema = z.object({
+  id,
+  songId: id,
+  type: z.enum(songSectionTypes),
+  label: requiredText.max(80),
+  lyrics: z.string().max(50_000),
+  position: z.number().int().nonnegative()
+})
+
+export const songSchema = z.object({
+  id,
+  title: requiredText.max(240),
+  author: z.string().trim().max(240),
+  copyright: z.string().trim().max(500),
+  ccliNumber: z.string().trim().max(80),
+  key: z.string().trim().max(12),
+  bpm: z.number().int().min(1).max(400).nullable(),
+  timeSignature: z.string().regex(/^\d{1,2}\/\d{1,2}$/),
+  language: z.string().trim().min(2).max(20),
+  favorite: z.boolean(),
+  sections: z.array(songSectionSchema).max(200),
+  arrangement: z.array(id).max(500),
+  createdAt: timestamp,
+  updatedAt: timestamp
+}).superRefine((song, context) => {
+  const sectionIds = new Set(song.sections.map((section) => section.id))
+  song.sections.forEach((section, index) => {
+    if (section.songId !== song.id) context.addIssue({ code: 'custom', path: ['sections', index, 'songId'], message: 'Section does not belong to this song' })
+  })
+  song.arrangement.forEach((sectionId, index) => {
+    if (!sectionIds.has(sectionId)) context.addIssue({ code: 'custom', path: ['arrangement', index], message: 'Arrangement references a section outside this song' })
+  })
+  const lyricCharacters = song.sections.reduce((total, section) => total + section.lyrics.length, 0)
+  if (lyricCharacters > 2_000_000) context.addIssue({ code: 'custom', path: ['sections'], message: 'Song lyrics exceed the 2 MB aggregate limit' })
+})
+
+export const slideSchema = z.object({
+  id,
+  presentationId: id,
+  title: z.string().trim().max(200),
+  body: z.string().max(50_000),
+  notes: z.string().max(20_000),
+  background: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  foreground: z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  position: z.number().int().nonnegative()
+})
+
+export const presentationSchema = z.object({
+  id,
+  name: requiredText.max(240),
+  aspectRatio: z.enum(['16:9', '4:3', 'custom']),
+  width: z.number().int().min(320).max(16384),
+  height: z.number().int().min(240).max(16384),
+  slides: z.array(slideSchema).min(1).max(2000),
+  createdAt: timestamp,
+  updatedAt: timestamp
+}).superRefine((presentation, context) => {
+  presentation.slides.forEach((slide, index) => {
+    if (slide.presentationId !== presentation.id) context.addIssue({ code: 'custom', path: ['slides', index, 'presentationId'], message: 'Slide does not belong to this presentation' })
+  })
+  const textCharacters = presentation.slides.reduce((total, slide) => total + slide.body.length + slide.notes.length, 0)
+  if (textCharacters > 5_000_000) context.addIssue({ code: 'custom', path: ['slides'], message: 'Presentation text exceeds the 5 MB aggregate limit' })
+})
+
+export const serviceItemTypes = ['song', 'scripture', 'presentation', 'media', 'announcement', 'note'] as const
+
+export const serviceItemSchema = z.object({
+  id,
+  servicePlanId: id,
+  type: z.enum(serviceItemTypes),
+  title: requiredText.max(240),
+  referenceId: id.nullable(),
+  durationSeconds: z.number().int().min(0).max(86_400),
+  notes: z.string().max(20_000),
+  position: z.number().int().nonnegative()
+})
+
+export const servicePlanSchema = z.object({
+  id,
+  name: requiredText.max(240),
+  scheduledAt: timestamp.nullable(),
+  rehearsalNotes: z.string().max(50_000),
+  items: z.array(serviceItemSchema).max(2000),
+  createdAt: timestamp,
+  updatedAt: timestamp
+}).superRefine((plan, context) => {
+  plan.items.forEach((item, index) => {
+    if (item.servicePlanId !== plan.id) context.addIssue({ code: 'custom', path: ['items', index, 'servicePlanId'], message: 'Item does not belong to this service plan' })
+  })
+  const noteCharacters = plan.rehearsalNotes.length + plan.items.reduce((total, item) => total + item.notes.length, 0)
+  if (noteCharacters > 2_000_000) context.addIssue({ code: 'custom', path: ['items'], message: 'Service notes exceed the 2 MB aggregate limit' })
+})
+
+export const settingsSchema = z.object({
+  organizationName: z.string().trim().max(120).optional(),
+  operatorName: z.string().trim().max(120).optional(),
+  autosaveInterval: z.union([z.literal(15), z.literal(30), z.literal(60)]).optional(),
+  theme: z.enum(['dark', 'light']).optional(),
+  highContrast: z.boolean().optional(),
+  reduceMotion: z.boolean().optional(),
+  sidebarCollapsed: z.boolean().optional(),
+  activeWorkspace: z.enum(['dashboard', 'songs', 'presentations', 'services', 'settings']).optional()
+}).strict()
+
+export const settingsPatchSchema = settingsSchema.partial()
+
+export type SongSection = z.infer<typeof songSectionSchema>
+export type Song = z.infer<typeof songSchema>
+export type Slide = z.infer<typeof slideSchema>
+export type Presentation = z.infer<typeof presentationSchema>
+export type ServiceItem = z.infer<typeof serviceItemSchema>
+export type ServicePlan = z.infer<typeof servicePlanSchema>
+export type AppSettings = z.infer<typeof settingsSchema>
+export type SettingValue = string | number | boolean | null
+
+export interface DashboardStats {
+  songs: number
+  presentations: number
+  servicePlans: number
+  upcomingServices: ServicePlan[]
+}

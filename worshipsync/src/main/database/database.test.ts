@@ -1,0 +1,91 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { DatabaseSync } from 'node:sqlite'
+import { afterEach, describe, expect, it } from 'vitest'
+import { WorshipSyncDatabase } from './database'
+import type { Presentation, ServicePlan, Song } from '../../shared/domain'
+
+const directories: string[] = []
+
+function createDatabase(): { database: WorshipSyncDatabase; path: string } {
+  const directory = mkdtempSync(join(tmpdir(), 'worshipsync-test-'))
+  directories.push(directory)
+  const path = join(directory, 'test.sqlite3')
+  return { database: new WorshipSyncDatabase(path), path }
+}
+
+afterEach(() => {
+  while (directories.length) rmSync(directories.pop()!, { recursive: true, force: true })
+})
+
+describe('SQLite persistence', () => {
+  it('migrates and restores core records after reopening', () => {
+    const { database, path } = createDatabase()
+    const now = new Date().toISOString()
+    const songId = crypto.randomUUID()
+    const sectionId = crypto.randomUUID()
+    const song: Song = {
+      id: songId, title: 'Public Domain Hymn', author: 'Traditional', copyright: 'Public domain', ccliNumber: '', key: 'G', bpm: 82,
+      timeSignature: '4/4', language: 'en', favorite: true, createdAt: now, updatedAt: now,
+      sections: [{ id: sectionId, songId, type: 'verse', label: 'Verse 1', lyrics: 'Test lyric', position: 0 }], arrangement: [sectionId]
+    }
+    const presentationId = crypto.randomUUID()
+    const presentation: Presentation = {
+      id: presentationId, name: 'Welcome', aspectRatio: '16:9', width: 1920, height: 1080, createdAt: now, updatedAt: now,
+      slides: [{ id: crypto.randomUUID(), presentationId, title: 'Welcome', body: 'Welcome home', notes: '', background: '#121a31', foreground: '#ffffff', position: 0 }]
+    }
+    const serviceId = crypto.randomUUID()
+    const service: ServicePlan = {
+      id: serviceId, name: 'Sunday Service', scheduledAt: null, rehearsalNotes: 'Soundcheck', createdAt: now, updatedAt: now,
+      items: [{ id: crypto.randomUUID(), servicePlanId: serviceId, type: 'song', title: song.title, referenceId: song.id, durationSeconds: 300, notes: '', position: 0 }]
+    }
+
+    database.saveSong(song)
+    database.savePresentation(presentation)
+    database.saveService(service)
+    database.patchSettings({ theme: 'dark', autosaveInterval: 30 })
+    expect(database.getStats()).toMatchObject({ songs: 1, presentations: 1, servicePlans: 1 })
+    database.close()
+
+    const reopened = new WorshipSyncDatabase(path)
+    expect(reopened.listSongs()[0].arrangement).toEqual([sectionId])
+    expect(reopened.listPresentations()[0].slides[0].body).toBe('Welcome home')
+    expect(reopened.listServices()[0].items[0].referenceId).toBe(songId)
+    expect(reopened.getSettings()).toMatchObject({ theme: 'dark', autosaveInterval: 30 })
+    reopened.close()
+  })
+
+  it('resets malformed persisted output state instead of crashing', () => {
+    const { database, path } = createDatabase()
+    database.close()
+    const raw = new DatabaseSync(path)
+    raw.prepare("INSERT INTO app_state(state_key,value_json,updated_at) VALUES('live_output',?,?)").run('{"broken":true}', new Date().toISOString())
+    raw.close()
+
+    const reopened = new WorshipSyncDatabase(path)
+    expect(reopened.getOutputState()).toMatchObject({ presentationId: null, slide: null, revision: 0 })
+    reopened.close()
+  })
+
+  it('clears service links when a linked library record is deleted', () => {
+    const { database } = createDatabase()
+    const now = new Date().toISOString()
+    const songId = crypto.randomUUID()
+    const sectionId = crypto.randomUUID()
+    database.saveSong({
+      id: songId, title: 'Temporary Song', author: '', copyright: '', ccliNumber: '', key: '', bpm: null,
+      timeSignature: '4/4', language: 'en', favorite: false, createdAt: now, updatedAt: now,
+      sections: [{ id: sectionId, songId, type: 'verse', label: 'Verse 1', lyrics: '', position: 0 }], arrangement: [sectionId]
+    })
+    const serviceId = crypto.randomUUID()
+    database.saveService({
+      id: serviceId, name: 'Linked Service', scheduledAt: null, rehearsalNotes: '', createdAt: now, updatedAt: now,
+      items: [{ id: crypto.randomUUID(), servicePlanId: serviceId, type: 'song', title: 'Temporary Song', referenceId: songId, durationSeconds: 60, notes: '', position: 0 }]
+    })
+    database.removeSong(songId)
+    expect(database.listServices()[0].items[0].referenceId).toBeNull()
+    expect(database.getHealth().database).toBe('healthy')
+    database.close()
+  })
+})
