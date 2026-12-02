@@ -6,17 +6,19 @@ import { Presentations } from './workspaces/Presentations'
 import { Services } from './workspaces/Services'
 import { Settings } from './workspaces/Settings'
 import { Songs } from './workspaces/Songs'
+import { Production } from './workspaces/Production'
 
 const navigation = [
-  { id: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, shortcut: '1' },
-  { id: 'songs', label: 'Songs & Lyrics', icon: ListMusic, shortcut: '2' },
-  { id: 'presentations', label: 'Presentations', icon: Presentation, shortcut: '3' },
-  { id: 'services', label: 'Service Planner', icon: FileStack, shortcut: '4' },
+  { id: 'production', label: 'Production', icon: MonitorUp, shortcut: '1' },
+  { id: 'overview', label: 'Overview', icon: LayoutDashboard, shortcut: '2' },
+  { id: 'songs', label: 'Songs & Lyrics', icon: ListMusic, shortcut: '3' },
+  { id: 'presentations', label: 'Presentations', icon: Presentation, shortcut: '4' },
+  { id: 'services', label: 'Service Planner', icon: FileStack, shortcut: '5' },
   { id: 'settings', label: 'Settings', icon: SettingsIcon, shortcut: ',' }
 ]
 
 export function App(): React.JSX.Element {
-  const [page, setPage] = useState('dashboard')
+  const [page, setPage] = useState('production')
   const [collapsed, setCollapsed] = useState(false)
   const [settings, setSettings] = useState<AppSettings>({ theme: 'dark', autosaveInterval: 30 })
   const [health, setHealth] = useState<'checking' | 'healthy' | 'error'>('checking')
@@ -35,7 +37,6 @@ export function App(): React.JSX.Element {
   useEffect(() => {
     void window.worshipSync.settings.getAll().then((values) => {
       setSettings(values)
-      if (values.activeWorkspace) setPage(values.activeWorkspace)
       if (typeof values.sidebarCollapsed === 'boolean') setCollapsed(values.sidebarCollapsed)
     }).catch(() => report('Settings could not be loaded', true))
     const checkHealth = (): void => { void window.worshipSync.system.health().then(() => setHealth('healthy')).catch(() => setHealth('error')) }
@@ -43,6 +44,10 @@ export function App(): React.JSX.Element {
     const timer = window.setInterval(checkHealth, 30_000)
     return () => window.clearInterval(timer)
   }, [])
+  useEffect(() => window.worshipSync.menu.onCommand((command) => {
+    if (command.startsWith('navigate.')) navigate(command.slice('navigate.'.length))
+    else window.dispatchEvent(new CustomEvent('worshipsync:command', { detail: command }))
+  }), [])
   useEffect(() => {
     document.documentElement.dataset.theme = settings.theme === 'light' ? 'light' : 'dark'
     document.documentElement.classList.toggle('high-contrast', Boolean(settings.highContrast))
@@ -68,8 +73,9 @@ export function App(): React.JSX.Element {
     </aside>
     <section className="app-main">
       <header className="topbar"><div className="breadcrumb"><CircleGauge /><span>{settings.organizationName || 'WorshipSync'}</span><b>/</b><strong>{navigation.find((item) => item.id === page)?.label}</strong></div><div className="status-strip"><span><Activity />{health === 'healthy' ? 'Database verified' : health === 'error' ? 'Database unavailable' : 'Checking database'}</span>{settings.operatorName && <span>{settings.operatorName}</span>}<span className="status-clock">{new Date().toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' })}</span></div></header>
-      <main className="workspace">
-        {page === 'dashboard' && <Dashboard onNavigate={navigate} report={report} />}
+      <main className={`workspace ${page === 'production' ? 'production-host' : ''}`}>
+        {page === 'production' && <Production settings={settings} onSettings={setSettings} onNavigate={navigate} report={report} />}
+        {page === 'overview' && <Dashboard onNavigate={navigate} report={report} />}
         {page === 'songs' && <Songs report={report} autosaveInterval={autosaveInterval} />}
         {page === 'presentations' && <Presentations report={report} autosaveInterval={autosaveInterval} />}
         {page === 'services' && <Services report={report} autosaveInterval={autosaveInterval} />}

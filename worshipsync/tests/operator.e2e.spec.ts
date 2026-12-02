@@ -25,16 +25,42 @@ test.afterAll(async () => {
 test('opens every visible workspace and keeps renderer privileges restricted', async () => {
   await expect(operator).toHaveTitle('WorshipSync by EC7 Studios')
   expect(await operator.evaluate(() => typeof process)).toBe('undefined')
+  await expect(operator.getByRole('button', { name: 'Show' })).toBeVisible()
 
-  for (const workspace of ['Songs & Lyrics', 'Presentations', 'Service Planner', 'Settings']) {
+  for (const workspace of ['Overview', 'Songs & Lyrics', 'Presentations', 'Service Planner', 'Settings']) {
     await operator.getByRole('button', { name: new RegExp(`^${workspace}`) }).click()
-    await expect(operator.getByRole('heading', { level: 1, name: workspace === 'Service Planner' ? 'Service planner' : workspace })).toBeVisible()
+    const heading = workspace === 'Overview' ? 'Production overview' : workspace === 'Service Planner' ? 'Service planner' : workspace
+    await expect(operator.getByRole('heading', { level: 1, name: heading })).toBeVisible()
   }
 })
 
 test('opens an isolated audience output and takes a slide live explicitly', async () => {
-  await operator.getByRole('button', { name: /^Presentations/ }).click()
-  await operator.getByRole('button', { name: 'New presentation' }).click()
+  await operator.evaluate(async () => {
+    const presentationId = crypto.randomUUID()
+    const now = new Date().toISOString()
+    await window.worshipSync.presentations.save({
+      id: presentationId,
+      name: 'E2E Production Deck',
+      aspectRatio: '16:9',
+      width: 1920,
+      height: 1080,
+      createdAt: now,
+      updatedAt: now,
+      slides: [{ id: crypto.randomUUID(), presentationId, title: 'Opening', body: 'E2E Live Slide', notes: '', background: '#121a31', foreground: '#ffffff', position: 0 }]
+    })
+  })
+  await operator.getByRole('button', { name: /^Production/ }).click()
+  await expect(operator.getByRole('heading', { level: 1, name: 'E2E Production Deck' })).toBeVisible()
+  await operator.getByRole('button', { name: 'List slide view' }).click()
+  await expect(operator.getByRole('button', { name: 'List slide view' })).toHaveAttribute('aria-pressed', 'true')
+  const slideCard = operator.locator('.production-slide-card').first()
+  await slideCard.click({ button: 'right' })
+  await operator.getByRole('button', { name: 'Duplicate' }).click()
+  await expect(operator.locator('.production-slide-card')).toHaveCount(2)
+  await operator.getByRole('button', { name: 'Undo production change' }).click()
+  await expect(operator.locator('.production-slide-card')).toHaveCount(1)
+  await operator.getByRole('button', { name: 'Redo production change' }).click()
+  await expect(operator.locator('.production-slide-card')).toHaveCount(2)
 
   const outputPromise = application.waitForEvent('window')
   await operator.getByRole('button', { name: 'Open output' }).click()
@@ -42,7 +68,11 @@ test('opens an isolated audience output and takes a slide live explicitly', asyn
   await output.waitForLoadState('domcontentloaded')
 
   expect(await output.evaluate(() => ({ full: typeof window.worshipSync, output: typeof window.worshipSyncOutput }))).toEqual({ full: 'undefined', output: 'object' })
-  await expect(output.getByText('Add your message')).toHaveCount(0)
+  await expect(output.getByText('E2E Live Slide')).toHaveCount(0)
   await operator.getByRole('button', { name: 'GO LIVE' }).click()
-  await expect(output.getByText('Add your message')).toBeVisible()
+  await expect(output.getByText('E2E Live Slide')).toBeVisible()
+  await operator.getByRole('button', { name: 'Background' }).click()
+  await expect(operator.getByRole('button', { name: 'Background' })).toHaveAttribute('aria-pressed', 'true')
+  await operator.getByRole('button', { name: 'Restore' }).click()
+  await expect(operator.getByRole('button', { name: 'Background' })).toHaveAttribute('aria-pressed', 'false')
 })

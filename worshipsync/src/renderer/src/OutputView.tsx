@@ -17,7 +17,7 @@ export function OutputView(): React.JSX.Element {
   if (state.blackout || !state.slide) return <main className="output-screen output-black" aria-label="Black output" />
 
   return (
-    <main className="output-screen" style={{ background: state.clearMedia ? '#000000' : state.slide.background, color: state.slide.foreground }}>
+    <main className="output-screen" style={{ background: state.clearBackground || state.clearMedia ? '#000000' : state.slide.background, color: state.slide.foreground }}>
       {!state.clearText && (
         <div className="output-content">
           <h1>{state.slide.body}</h1>

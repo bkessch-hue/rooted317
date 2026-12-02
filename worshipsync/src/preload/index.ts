@@ -3,6 +3,13 @@ import type { WorshipSyncApi } from '../shared/api'
 import type { LiveSnapshot } from '../shared/output'
 
 const api: WorshipSyncApi = {
+  menu: {
+    onCommand: (listener) => {
+      const handler = (_event: Electron.IpcRendererEvent, command: string): void => listener(command)
+      ipcRenderer.on('app:command', handler)
+      return () => ipcRenderer.removeListener('app:command', handler)
+    }
+  },
   system: { health: () => ipcRenderer.invoke('system:health') },
   dashboard: { stats: () => ipcRenderer.invoke('dashboard:stats') },
   songs: {

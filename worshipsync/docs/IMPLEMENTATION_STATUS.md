@@ -20,9 +20,20 @@ Status values: `COMPLETE`, `IN PROGRESS`, `PLANNED`, `EXTERNAL DEPENDENCY`, `BLO
 - COMPLETE: Persistent general and appearance settings with functional autosave, organization/operator identity, workspace restoration, dark/light, high-contrast, and reduced-motion behavior.
 - COMPLETE: Dashboard based on real local record counts, scheduled services, and a real SQLite health check.
 
+## Milestone 2: professional production workspace
+
+- COMPLETE: Requested Git checkpoint created at `ff4208e` before interface changes.
+- COMPLETE: Production is the primary launch workspace and Dashboard moved to Overview.
+- COMPLETE: Real library, slide board, preview/program, audience output, and service run-order panels.
+- COMPLETE: Resizable panels, saved production layout, grid/list views, thumbnail sizing, multi-selection, drag ordering, context actions, undo/redo, and auto-advance.
+- COMPLETE: Independent clear-text/background controls and Restore Output behavior.
+- COMPLETE: Native desktop menu categories with working production/navigation actions and accurately disabled unavailable modules.
+- IN PROGRESS: Full professional production scope remains dependent on media, layered rendering, Bible, screen, stage, broadcast, and Ableton engines.
+
 ## Required module checklist
 
-- COMPLETE: Dashboard milestone scope
+- IN PROGRESS: Production (real local production workspace complete; media bin, layers, multi-output, transitions, and Ableton dock remain)
+- COMPLETE: Overview dashboard milestone scope
 - PLANNED: Bible
 - IN PROGRESS: Songs and Lyrics (milestone editor complete; imports, ChordPro, transposition, reporting, multilingual variants, and Ableton mapping remain)
 - IN PROGRESS: Presentations (milestone preview/live core complete; layered designer, animation, media, templates, import/export, and multi-output layouts remain)
@@ -72,11 +83,12 @@ Planned modules are intentionally absent from visible application navigation. Th
 ## Verification log
 
 - 2026-12-01: `npm run typecheck` passed with no TypeScript errors.
-- 2026-12-01: `npm test` passed 4 files and 15 tests, covering SQLite persistence/recovery, domain ownership, output continuity, and IPC role policy.
+- 2026-12-01: `npm test` passed 4 files and 16 tests, covering SQLite persistence/recovery, domain ownership, output continuity, restore behavior, and IPC role policy.
 - 2026-12-01: `npm audit --omit=dev` reported 0 production vulnerabilities.
 - 2026-12-01: `npm run build` completed main, separate operator/output preload, and renderer production bundles.
 - 2026-12-01: Electron production-bundle smoke launch remained running until the intentional 12-second process timeout with no startup exception.
 - 2026-12-01: Playwright Electron E2E passed 2 tests for every visible workspace, renderer isolation, output-window privilege isolation, and explicit Go Live behavior.
+- 2026-12-01: Expanded Production E2E passed grid/list controls, slide duplication, undo/redo, Clear Background, and Restore Output.
 - 2026-12-01: `npx electron-builder --mac --dir` with electron-builder 26.18.1 produced `dist/mac/WorshipSync.app` for x64. Signing was correctly skipped because no Developer ID identity is installed.
 - 2026-12-01: The packaged app stayed alive through the 12-second smoke interval; forced timeout termination produced expected Chromium child-process shutdown messages.
 - NOT RUN: Windows packaging/runtime, real displays, MIDI/OSC, Ableton, OBS, audio routing, remote devices, AI providers, and other unimplemented hardware/external integration tests.

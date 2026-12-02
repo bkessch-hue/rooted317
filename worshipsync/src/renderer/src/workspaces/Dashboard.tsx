@@ -12,7 +12,7 @@ export function Dashboard({ onNavigate, report }: { onNavigate: (page: string) =
     { label: 'Service plans', value: stats?.servicePlans, icon: FileStack, page: 'services' }
   ]
   return <>
-    <WorkspaceHeader eyebrow="Production overview" title="Ready for service" description="Your offline production core is available. Start with a service plan or prepare presentation content." />
+    <WorkspaceHeader eyebrow="System overview" title="Production overview" description="Review your local library and upcoming services, then enter the Production workspace to run the show." actions={<button className="button primary" onClick={() => onNavigate('production')}>Open Production</button>} />
     <section className="stat-grid">{cards.map(({ label, value, icon: Icon, page }) => <button className="stat-card" key={label} onClick={() => onNavigate(page)}><Icon /><span>{label}</span><strong>{value ?? '—'}</strong><small>Open workspace</small></button>)}</section>
     <section className="dashboard-grid">
       <article className="panel feature-panel"><span className="eyebrow">Live workflow</span><h2>Preview first. Take live with confidence.</h2><p>Editing remains isolated from the live program until the operator explicitly takes a slide live.</p><button className="button primary" onClick={() => onNavigate('presentations')}>Open presentations</button></article>

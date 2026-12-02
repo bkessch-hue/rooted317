@@ -4,7 +4,7 @@ Audit date: 2026-12-01
 
 ## Release conclusion
 
-WorshipSync is **not production-ready**. The audited repository contains five functional but partial workspaces and twenty unimplemented product modules. No missing module is represented by an empty visible tab, fake connection state, or demonstration data. Database tables reserved for future modules are not counted as implementations.
+WorshipSync is **not production-ready**. The application now contains a functional Production workspace plus the five audited workspaces; required media, Bible, Ableton, stage, broadcast, automation, remote, management, reporting, and recovery modules remain incomplete or missing. No missing module is represented by an empty visible tab, fake connection state, or demonstration data. Database tables reserved for future modules are not counted as implementations.
 
 ## Audit method
 
@@ -26,13 +26,15 @@ Status definitions:
 
 ### Application shell and navigation
 
-- PASS: Dashboard, Songs & Lyrics, Presentations, Service Planner, and Settings navigation buttons open independent workspaces.
-- PASS: Cmd/Ctrl+1 through Cmd/Ctrl+4 and Cmd/Ctrl+, navigate to the matching workspace.
+- PASS: Production, Overview, Songs & Lyrics, Presentations, Service Planner, and Settings navigation buttons open independent workspaces.
+- PASS: Production is the primary launch workspace; Overview contains the former dashboard.
+- PASS: Cmd/Ctrl+1 through Cmd/Ctrl+5 and Cmd/Ctrl+, navigate to the matching workspace.
 - PASS: Active workspace and collapsed-sidebar preference persist through SQLite settings.
 - PASS: Sidebar collapse/expand works and remains keyboard accessible.
 - PASS: Every visible navigation item contains executable functionality; there are no empty visible tabs.
 - PASS: The output route uses a separate read-only preload and cannot call data mutation IPC.
-- PARTIAL: There are no dockable panels, context menus, customizable toolbars, floating editors, or saved multi-panel layouts.
+- PASS: Production provides resizable library/output/bottom panels, a slide context menu, and persisted dimensions/view settings.
+- PARTIAL: There are no floating editors, arbitrary docking, or named custom workspace presets.
 
 ### Dashboard
 
@@ -131,7 +133,8 @@ Status definitions:
 
 | # | Module | Implementation | Automated test status | Main limitation or dependency |
 | --- | --- | --- | --- | --- |
-| 1 | Dashboard | PARTIAL | Navigation E2E; database count integration | No production/hardware telemetry |
+| P | Production | PARTIAL | Production launch/output/context/undo E2E; output reducer tests | Media/layered rendering, Bible, screens, stage, broadcast, and Ableton remain |
+| 1 | Overview | PARTIAL | Navigation E2E; database count integration | No hardware or integration telemetry |
 | 2 | Bible | MISSING | NOT RUN | Licensed/public-domain text workflow, importers, search, UI |
 | 3 | Songs and Lyrics | PARTIAL | Navigation E2E; schema and SQLite persistence | Imports, chords, usage, multilingual, SongSelect, Ableton maps |
 | 4 | Presentations | PARTIAL | Output reducer, persistence, and Electron output E2E | Layered designer, media, transitions, import/export, multi-output |

@@ -109,7 +109,14 @@ export const settingsSchema = z.object({
   highContrast: z.boolean().optional(),
   reduceMotion: z.boolean().optional(),
   sidebarCollapsed: z.boolean().optional(),
-  activeWorkspace: z.enum(['dashboard', 'songs', 'presentations', 'services', 'settings']).optional()
+  activeWorkspace: z.enum(['production', 'overview', 'dashboard', 'songs', 'presentations', 'services', 'settings']).optional(),
+  productionLibraryWidth: z.number().int().min(220).max(480).optional(),
+  productionInspectorWidth: z.number().int().min(280).max(520).optional(),
+  productionBottomHeight: z.number().int().min(120).max(360).optional(),
+  productionBottomCollapsed: z.boolean().optional(),
+  productionView: z.enum(['grid', 'list']).optional(),
+  productionThumbnailSize: z.number().int().min(140).max(300).optional(),
+  productionSelectedPresentationId: z.string().uuid().optional()
 }).strict()
 
 export const settingsPatchSchema = settingsSchema.partial()

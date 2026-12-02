@@ -10,6 +10,7 @@ export interface LiveSnapshot {
   frozen: boolean
   blackout: boolean
   clearText: boolean
+  clearBackground: boolean
   clearMedia: boolean
   takenAt: string | null
   revision: number
@@ -24,6 +25,7 @@ export const liveSnapshotSchema = z.object({
   frozen: z.boolean(),
   blackout: z.boolean(),
   clearText: z.boolean(),
+  clearBackground: z.boolean(),
   clearMedia: z.boolean(),
   takenAt: z.string().datetime().nullable(),
   revision: z.number().int().nonnegative()
@@ -38,6 +40,7 @@ export const emptyLiveSnapshot = (): LiveSnapshot => ({
   frozen: false,
   blackout: false,
   clearText: false,
+  clearBackground: false,
   clearMedia: false,
   takenAt: null,
   revision: 0
@@ -50,7 +53,9 @@ export type OutputCommand =
   | { type: 'toggle-freeze' }
   | { type: 'toggle-blackout' }
   | { type: 'toggle-clear-text' }
+  | { type: 'toggle-clear-background' }
   | { type: 'toggle-clear-media' }
+  | { type: 'restore-output' }
   | { type: 'clear-all' }
 
 export function reduceOutput(state: LiveSnapshot, command: OutputCommand): LiveSnapshot {
@@ -58,7 +63,9 @@ export function reduceOutput(state: LiveSnapshot, command: OutputCommand): LiveS
   if (command.type === 'toggle-freeze') return { ...state, frozen: !state.frozen, takenAt: changedAt, revision: state.revision + 1 }
   if (command.type === 'toggle-blackout') return { ...state, blackout: !state.blackout, takenAt: changedAt, revision: state.revision + 1 }
   if (command.type === 'toggle-clear-text') return { ...state, clearText: !state.clearText, takenAt: changedAt, revision: state.revision + 1 }
+  if (command.type === 'toggle-clear-background') return { ...state, clearBackground: !state.clearBackground, takenAt: changedAt, revision: state.revision + 1 }
   if (command.type === 'toggle-clear-media') return { ...state, clearMedia: !state.clearMedia, takenAt: changedAt, revision: state.revision + 1 }
+  if (command.type === 'restore-output') return { ...state, frozen: false, blackout: false, clearText: false, clearBackground: false, clearMedia: false, takenAt: changedAt, revision: state.revision + 1 }
   if (command.type === 'clear-all') return { ...emptyLiveSnapshot(), takenAt: changedAt, revision: state.revision + 1 }
   if (state.frozen && command.type !== 'go-live') return state
 
@@ -79,6 +86,7 @@ export function reduceOutput(state: LiveSnapshot, command: OutputCommand): LiveS
     frozen: false,
     blackout: false,
     clearText: false,
+    clearBackground: false,
     clearMedia: false,
     takenAt: changedAt,
     revision: state.revision + 1

@@ -14,7 +14,9 @@ const outputCommandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('toggle-freeze') }),
   z.object({ type: z.literal('toggle-blackout') }),
   z.object({ type: z.literal('toggle-clear-text') }),
+  z.object({ type: z.literal('toggle-clear-background') }),
   z.object({ type: z.literal('toggle-clear-media') }),
+  z.object({ type: z.literal('restore-output') }),
   z.object({ type: z.literal('clear-all') })
 ])
 

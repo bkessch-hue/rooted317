@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, session } from 'electron'
+import { app, BrowserWindow, dialog, Menu, session, type MenuItemConstructorOptions } from 'electron'
 import { join } from 'node:path'
 import { WorshipSyncDatabase } from './database/database'
 import { registerIpc } from './ipc'
@@ -82,6 +82,49 @@ function closeOutputWindow(): void {
   outputWindow?.close()
 }
 
+function installApplicationMenu(): void {
+  const command = (name: string): void => operatorWindow?.webContents.send('app:command', name)
+  const unavailable = { label: 'Unavailable in this build', enabled: false }
+  const template: MenuItemConstructorOptions[] = [
+    { label: 'File', submenu: [
+      { label: 'Open Production', accelerator: 'CmdOrCtrl+1', click: () => command('navigate.production') },
+      { label: 'Open Service Planner', accelerator: 'CmdOrCtrl+5', click: () => command('navigate.services') },
+      { type: 'separator' }, { role: 'close' }
+    ] },
+    { label: 'Edit', submenu: [{ role: 'undo' }, { role: 'redo' }, { type: 'separator' }, { role: 'cut' }, { role: 'copy' }, { role: 'paste' }, { role: 'selectAll' }] },
+    { label: 'View', submenu: [
+      { label: 'Production Workspace', click: () => command('navigate.production') },
+      { label: 'Overview Workspace', click: () => command('navigate.overview') },
+      { type: 'separator' }, { role: 'togglefullscreen' }
+    ] },
+    { label: 'Insert', submenu: [
+      { label: 'Presentation...', click: () => command('navigate.presentations') },
+      { label: 'Song...', click: () => command('navigate.songs') }
+    ] },
+    { label: 'Presentation', submenu: [
+      { label: 'Go Live', accelerator: 'CmdOrCtrl+Return', click: () => command('production.go-live') },
+      { label: 'Previous Slide', accelerator: 'Left', click: () => command('production.previous') },
+      { label: 'Next Slide', accelerator: 'Right', click: () => command('production.next') },
+      { type: 'separator' },
+      { label: 'Clear Text', accelerator: 'CmdOrCtrl+T', click: () => command('production.clear-text') },
+      { label: 'Clear Background', accelerator: 'CmdOrCtrl+B', click: () => command('production.clear-background') },
+      { label: 'Blackout', accelerator: 'CmdOrCtrl+Shift+B', click: () => command('production.blackout') },
+      { label: 'Restore Output', accelerator: 'CmdOrCtrl+Shift+R', click: () => command('production.restore') }
+    ] },
+    { label: 'Bible', submenu: [unavailable] },
+    { label: 'Media', submenu: [unavailable] },
+    { label: 'Screens', submenu: [{ label: 'Open Audience Output', click: () => openOutputWindow() }, unavailable] },
+    { label: 'Music', submenu: [{ label: 'Songs & Lyrics', click: () => command('navigate.songs') }, unavailable] },
+    { label: 'Window', submenu: [{ role: 'minimize' }, { role: 'zoom' }, { type: 'separator' }, { role: 'front' }] },
+    { label: 'Help', submenu: [
+      { label: 'Open Overview', click: () => command('navigate.overview') },
+      { type: 'separator' }, { role: 'about' }
+    ] }
+  ]
+  if (process.platform === 'darwin') template.unshift({ label: app.name, submenu: [{ role: 'about' }, { type: 'separator' }, { role: 'services' }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] })
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+}
+
 void app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler(() => false)
   session.defaultSession.setPermissionRequestHandler((_webContents, _permission, callback) => callback(false))
@@ -92,6 +135,7 @@ void app.whenReady().then(() => {
     return null
   })
   operatorWindow = createOperatorWindow()
+  installApplicationMenu()
 
   app.on('activate', () => {
     if (!operatorWindow) operatorWindow = createOperatorWindow()

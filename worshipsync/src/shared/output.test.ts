@@ -53,4 +53,11 @@ describe('presentation output state', () => {
     expect(clearMedia.revision).toBe(live.revision + 1)
     expect(reduceOutput(clearMedia, { type: 'toggle-blackout' }).blackout).toBe(true)
   })
+
+  it('restores all temporary output overrides without changing the live slide', () => {
+    const live = reduceOutput(emptyLiveSnapshot(), { type: 'go-live', presentation, slideIndex: 0 })
+    const cleared = reduceOutput(reduceOutput(live, { type: 'toggle-clear-text' }), { type: 'toggle-clear-background' })
+    const restored = reduceOutput(reduceOutput(cleared, { type: 'toggle-blackout' }), { type: 'restore-output' })
+    expect(restored).toMatchObject({ slideId: live.slideId, clearText: false, clearBackground: false, blackout: false, frozen: false })
+  })
 })

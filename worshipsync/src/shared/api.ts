@@ -2,6 +2,7 @@ import type { AppSettings, DashboardStats, Presentation, ServicePlan, Song } fro
 import type { LiveSnapshot, OutputCommand } from './output'
 
 export interface WorshipSyncApi {
+  menu: { onCommand(listener: (command: string) => void): () => void }
   system: { health(): Promise<{ database: 'healthy'; checkedAt: string }> }
   dashboard: { stats(): Promise<DashboardStats> }
   songs: {
