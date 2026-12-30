@@ -473,10 +473,63 @@ function init() {
   
   // Giving widget
   initializeGivingWidget();
+
+  // Grand opening countdown
+  initializeGrandOpeningCountdown();
   
   // Set current year
   if (currentYear) {
     currentYear.textContent = new Date().getFullYear();
+  }
+}
+
+function initializeGrandOpeningCountdown() {
+  const countdown = document.querySelector("[data-countdown-target]");
+  if (!countdown) return;
+
+  const targetTime = new Date(countdown.dataset.countdownTarget).getTime();
+  const values = {
+    days: countdown.querySelector('[data-countdown-value="days"]'),
+    hours: countdown.querySelector('[data-countdown-value="hours"]'),
+    minutes: countdown.querySelector('[data-countdown-value="minutes"]'),
+    seconds: countdown.querySelector('[data-countdown-value="seconds"]')
+  };
+
+  function setValue(element, value) {
+    const formatted = String(value).padStart(2, "0");
+    if (element.textContent === formatted) return;
+    element.textContent = formatted;
+    element.classList.remove("is-ticking");
+    void element.offsetWidth;
+    element.classList.add("is-ticking");
+  }
+
+  function update() {
+    const remaining = Math.max(0, targetTime - Date.now());
+
+    if (remaining === 0) {
+      countdown.classList.add("is-expired");
+      countdown.querySelector(".countdown-grid").hidden = true;
+      countdown.querySelector(".countdown-subtitle").hidden = true;
+      const message = document.createElement("p");
+      message.className = "countdown-expired-message";
+      message.innerHTML = "<strong>Welcome to the ROOTED 3:17 Grand Opening!</strong>Today marks a beautiful new beginning. Join us as we celebrate faith, growth, and purpose.";
+      countdown.appendChild(message);
+      return false;
+    }
+
+    const totalSeconds = Math.floor(remaining / 1000);
+    setValue(values.days, Math.floor(totalSeconds / 86400));
+    setValue(values.hours, Math.floor((totalSeconds % 86400) / 3600));
+    setValue(values.minutes, Math.floor((totalSeconds % 3600) / 60));
+    setValue(values.seconds, totalSeconds % 60);
+    return true;
+  }
+
+  if (update()) {
+    const timer = window.setInterval(() => {
+      if (!update()) window.clearInterval(timer);
+    }, 1000);
   }
 }
 
